@@ -43,10 +43,12 @@ jobs:
       - name: Préparer la clé de développeur
         env:
           DEVELOPER_KEY: ${{ secrets.DEVELOPER_KEY }}
+          DEVELOPER_KEY_2: ${{ secrets.DEVELOPER_KEY_2 }}
         run: |
           if [ -z "$DEVELOPER_KEY" ]; then echo "::error::Secret DEVELOPER_KEY vide ou absent"; exit 1; fi
-          # garde seulement les caractères base64 (enlève espaces, retours à la ligne, guillemets collés par erreur)
-          printf '%s' "$DEVELOPER_KEY" | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/cle.b64"
+          # la clé peut être collée en deux morceaux (DEVELOPER_KEY puis DEVELOPER_KEY_2) ;
+          # on garde seulement les caractères base64 (enlève espaces, retours à la ligne, guillemets collés par erreur)
+          printf '%s%s' "$DEVELOPER_KEY" "$DEVELOPER_KEY_2" | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/cle.b64"
           LONGUEUR=$(wc -c < "$RUNNER_TEMP/cle.b64")
           if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/developer_key.der" 2>/dev/null; then
             echo "::error::Clé DEVELOPER_KEY illisible ($LONGUEUR caractères base64, attendu 3164)"; exit 1
