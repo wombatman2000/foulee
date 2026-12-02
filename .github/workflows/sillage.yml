@@ -72,6 +72,17 @@ jobs:
           monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -d venu2s -r -w -o sortie/Sillage.prg
           ls -l sortie
 
+      - name: Déposer Sillage.iq sur la branche sillage-builds
+        run: |
+          cd sortie
+          git init -q
+          git config user.name "github-actions"
+          git config user.email "github-actions@users.noreply.github.com"
+          git checkout -q -b sillage-builds
+          git add Sillage.iq Sillage.prg
+          git commit -q -m "Sillage : compilation ${{ github.run_number }}"
+          git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" sillage-builds
+
       - name: Publier
         uses: softprops/action-gh-release@v2
         with:

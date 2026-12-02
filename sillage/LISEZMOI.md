@@ -68,3 +68,4 @@ Chaque modification du dossier `sillage` est compilée par GitHub (onglet Action
 Le fichier à envoyer sur la boutique Garmin est publié ici : https://github.com/wombatman2000/foulee/releases/latest (Sillage.iq).
 Secrets nécessaires dans le dépôt : GARMIN_USERNAME, GARMIN_PASSWORD, DEVELOPER_KEY et DEVELOPER_KEY_2 (clé de développeur en base64, en deux morceaux).
 
+
