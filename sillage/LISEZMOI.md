@@ -62,3 +62,8 @@ Une appli installée par câble n'a pas de réglages dans Garmin Connect. Pour l
 - **Téléphone non connecté** : ouvre Garmin Connect sur l'iPhone et vérifie le Bluetooth.
 - **Le serveur n'envoie pas un fichier texte** : utilise le lien « raw.githubusercontent.com » (un lien github.com/…/blob/… est converti automatiquement).
 - **Fichier trop gros** : passe par la page d'envoi, qui allège la trace.
+
+## Compilation automatique (sans PC)
+Chaque modification du dossier `sillage` est compilée par GitHub (onglet Actions du dépôt foulee).
+Le fichier à envoyer sur la boutique Garmin est publié ici : https://github.com/wombatman2000/foulee/releases/latest (Sillage.iq).
+Secrets nécessaires dans le dépôt : GARMIN_USERNAME, GARMIN_PASSWORD, DEVELOPER_KEY (clé de développeur en base64).
