@@ -282,21 +282,32 @@
     var R = 6371000, rad = Math.PI / 180, cosl = Math.cos(la0 * rad);
     function xy(la, lo) { return [(lo - lo0) * rad * cosl * R, (la - la0) * rad * R]; }
     var rxy = pts.map(function (p) { return xy(p[0], p[1]); });
-    // tracé simplifié pour la requête
-    var tol = 30, g, q;
-    do { g = dp(rxy, tol); q = pts.filter(function (_, i) { return g[i]; }); tol *= 1.5; } while (q.length > 150);
-    var autour = q.map(function (p) { return p[0].toFixed(5) + "," + p[1].toFixed(5); }).join(",");
-    var requete = "[out:json][timeout:40];(" +
-      'way["highway"](around:' + MARGE_CHEMINS + "," + autour + ");" +
-      'way["waterway"~"^(river|stream|canal)$"](around:' + MARGE_CHEMINS + "," + autour + ");" +
+    // rectangle autour du parcours (avec la marge) : requête très rapide pour le serveur,
+    // le tri fin des chemins proches se fait ensuite ici, dans construireFond
+    var marge = MARGE_CHEMINS + 60;
+    var dLat = marge / 111320, dLon = marge / (111320 * cosl);
+    var s0 = Infinity, n0 = -Infinity, w0 = Infinity, e0 = -Infinity;
+    pts.forEach(function (p) { s0 = Math.min(s0, p[0]); n0 = Math.max(n0, p[0]); w0 = Math.min(w0, p[1]); e0 = Math.max(e0, p[1]); });
+    var boite = (s0 - dLat).toFixed(5) + "," + (w0 - dLon).toFixed(5) + "," + (n0 + dLat).toFixed(5) + "," + (e0 + dLon).toFixed(5);
+    var surfaceKm2 = ((n0 - s0 + 2 * dLat) * 111.32) * ((e0 - w0 + 2 * dLon) * 111.32 * cosl);
+    var filtre = "(" + boite + ")";
+    if (surfaceKm2 > 40) {
+      // long parcours en ligne : le rectangle serait trop grand, on cherche le long du tracé simplifié
+      var tol = 30, g, q;
+      do { g = dp(rxy, tol); q = pts.filter(function (_, i) { return g[i]; }); tol *= 1.5; } while (q.length > 150);
+      filtre = "(around:" + MARGE_CHEMINS + "," + q.map(function (p) { return p[0].toFixed(5) + "," + p[1].toFixed(5); }).join(",") + ")";
+    }
+    var requete = "[out:json][timeout:25];(" +
+      'way["highway"]' + filtre + ";" +
+      'way["waterway"~"^(river|stream|canal)$"]' + filtre + ";" +
       ");out tags geom;";
-    // serveur principal, puis serveurs de secours s'il est occupé
+    // deux serveurs interrogés en même temps, le premier qui répond gagne ; un troisième en secours
     var serveurs = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
                     "https://overpass.private.coffee/api/interpreter"];
-    function essayer(k) {
+    function interroger(url) {
       var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-      var minuteur = ctrl ? setTimeout(function () { ctrl.abort(); }, 45000) : null;
-      return fetch(serveurs[k], {
+      var minuteur = ctrl ? setTimeout(function () { ctrl.abort(); }, 30000) : null;
+      return fetch(url, {
         method: "POST",
         headers: { "Content-Type": "application/x-www-form-urlencoded" },
         body: "data=" + encodeURIComponent(requete),
@@ -305,13 +316,25 @@
         if (minuteur) clearTimeout(minuteur);
         if (!r.ok) throw new Error("overpass " + r.status);
         return r.json();
-      }).catch(function (err) {
+      }, function (err) {
         if (minuteur) clearTimeout(minuteur);
-        if (k + 1 < serveurs.length) return essayer(k + 1);
         throw err;
       });
     }
-    return essayer(0).then(function (j) {
+    function premier(promesses) {
+      return new Promise(function (ok, ko) {
+        var echecs = 0;
+        promesses.forEach(function (p) {
+          p.then(ok, function (e) { echecs++; if (echecs === promesses.length) ko(e); });
+        });
+      });
+    }
+    function essayer() {
+      return premier([interroger(serveurs[0]), interroger(serveurs[1])]).catch(function () {
+        return interroger(serveurs[2]);
+      });
+    }
+    return essayer().then(function (j) {
       return construireFond(j.elements || [], xy, rxy, la0, lo0);
     });
   }
