@@ -6,4 +6,5 @@
     <property id="orientation" type="number">1</property>
     <property id="alertes" type="boolean">true</property>
     <property id="fondCarte" type="boolean">true</property>
+    <property id="satellites" type="number">0</property>
 </properties>

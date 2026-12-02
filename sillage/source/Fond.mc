@@ -55,7 +55,7 @@ class Fond {
     }
 
     function active() {
-        return lirePropriete("fondCarte", true) == true;
+        return _suivi.rFond;
     }
 
     // L'ancienne version gardait des images IGN : on libère la place

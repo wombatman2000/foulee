@@ -45,15 +45,57 @@ class Suivi {
     hidden var _compteHors = 0;
     hidden var _compteSens = 0;
     hidden var _derniereAlerte = 0;
+    hidden var _compteRecherche = 0;
+
+    // Réglages gardés en mémoire (relus seulement quand ils changent)
+    var rSeuil = 40;
+    var rAlertes = true;
+    var rSport = 2;
+    var rOrientation = 1;
+    var rFond = true;
+    var rSatellites = 0;          // 0 = GPS seul (économe), 1 = GPS + Galileo
+    var dernierFix = 0;           // heure du dernier point GPS reçu
 
     function initialize() {
+        chargerReglages();
         parcours = new Parcours(self);
         fond = new Fond(self);
     }
 
+    // Renvoie true si le choix des satellites a changé
+    function chargerReglages() {
+        var ancienSat = rSatellites;
+        rSeuil = lirePropriete("seuilEcart", 40);
+        rAlertes = lirePropriete("alertes", true) == true;
+        rSport = lirePropriete("sport", 2);
+        rOrientation = lirePropriete("orientation", 1);
+        rFond = lirePropriete("fondCarte", true) == true;
+        rSatellites = lirePropriete("satellites", 0);
+        return ancienSat != rSatellites;
+    }
+
     // ---------- GPS ----------
 
+    // GPS seul par défaut : c'est le réglage qui consomme le moins
     function demarrerGps() {
+        var options = null;
+        if (Position has :hasConfigurationSupport) {
+            var conf = (rSatellites == 1) ? Position.CONFIGURATION_GPS_GALILEO : Position.CONFIGURATION_GPS;
+            if (Position.hasConfigurationSupport(conf)) {
+                options = {:acquisitionType => Position.LOCATION_CONTINUOUS, :configuration => conf};
+            }
+        }
+        if (options == null && (Position has :CONSTELLATION_GPS)) {
+            var c = (rSatellites == 1) ? [Position.CONSTELLATION_GPS, Position.CONSTELLATION_GALILEO] : [Position.CONSTELLATION_GPS];
+            options = {:acquisitionType => Position.LOCATION_CONTINUOUS, :constellations => c};
+        }
+        try {
+            if (options != null) {
+                Position.enableLocationEvents(options, method(:surPosition));
+                return;
+            }
+        } catch (e) {
+        }
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:surPosition));
     }
 
@@ -64,10 +106,10 @@ class Suivi {
     function surPosition(info as Position.Info) as Void {
         qualite = (info.accuracy == null) ? 0 : info.accuracy;
         if (info.position == null || qualite < Position.QUALITY_POOR) {
-            aFix = false;
-            WatchUi.requestUpdate();
+            aFix = false;   // l'écran sera redessiné par la minuterie
             return;
         }
+        dernierFix = System.getTimer();
         var deg = info.position.toDegrees();
         lat = deg[0];
         lon = deg[1];
@@ -115,7 +157,15 @@ class Suivi {
         var xy = p.projeter(lat, lon);
         x = xy[0];
         y = xy[1];
-        var r = p.plusProche(x, y, hors ? -1 : idx);
+        // Hors parcours : recherche sur tout le tracé une fois toutes les 3 s seulement
+        var autour = idx;
+        if (hors) {
+            _compteRecherche = (_compteRecherche + 1) % 3;
+            if (_compteRecherche == 0) {
+                autour = -1;
+            }
+        }
+        var r = p.plusProche(x, y, autour);
         if (r == null) {
             return;
         }
@@ -130,7 +180,7 @@ class Suivi {
     }
 
     hidden function controler(p) {
-        var seuil = lirePropriete("seuilEcart", 40);
+        var seuil = rSeuil;
         var maintenant = System.getTimer();
 
         // Hors parcours (3 mesures de suite pour éviter les fausses alertes)
@@ -191,7 +241,7 @@ class Suivi {
             page = 0;   // on montre la carte pour rejoindre le tracé
         }
         afficherMessage(textes[type]);
-        if (!lirePropriete("alertes", true) && type != 4) {
+        if (!rAlertes && type != 4) {
             return;
         }
         if (Attention has :vibrate) {
@@ -232,7 +282,7 @@ class Suivi {
 
     // Allure affichée en min/km (sauf à vélo, en km/h)
     function enAllure() {
-        return lirePropriete("sport", 2) != 3;
+        return rSport != 3;
     }
 
     function texteVitesse(v) {
@@ -272,7 +322,7 @@ class Suivi {
                 texte = texte + (3600.0 / duree).format("%.1f") + " km/h";
             }
             afficherMessage(texte);
-            if (lirePropriete("alertes", true) && (Attention has :vibrate)) {
+            if (rAlertes && (Attention has :vibrate)) {
                 Attention.vibrate([new Attention.VibeProfile(80, 200), new Attention.VibeProfile(0, 150),
                                    new Attention.VibeProfile(80, 200)]);
             }
@@ -329,7 +379,7 @@ class Suivi {
     }
 
     hidden function sportChoisi() {
-        var s = lirePropriete("sport", 0);
+        var s = rSport;
         if (s == 1) {
             return Activity.SPORT_WALKING;
         } else if (s == 2) {

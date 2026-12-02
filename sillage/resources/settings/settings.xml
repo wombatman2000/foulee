@@ -25,4 +25,10 @@
     <setting propertyKey="@Properties.fondCarte" title="@Strings.fondCarteTitre">
         <settingConfig type="boolean" />
     </setting>
+    <setting propertyKey="@Properties.satellites" title="@Strings.satTitre">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.satGps</listEntry>
+            <listEntry value="1">@Strings.satGalileo</listEntry>
+        </settingConfig>
+    </setting>
 </settings>

@@ -15,6 +15,7 @@ const MAX_POINTS = 1500;        // au-delà, la trace est allégée
 const TAILLE_BLOC = 250;        // points par clé de stockage
 const OCTETS_PAR_TIC = 2000;    // octets lus toutes les 50 ms
 const TAILLE_MAX_FICHIER = 350000;
+const BLOC_DESSIN = 16;         // points par morceau pour sauter ce qui est hors écran
 
 // Codes des noms d'attributs "lat" et "lon" (3 octets)
 const CODE_LAT = 7102836;
@@ -38,6 +39,8 @@ class Parcours {
     var centreX = 0.0;
     var centreY = 0.0;
     var rayon = 100.0;
+    // Boîte englobante de chaque morceau de BLOC_DESSIN points : minx, maxx, miny, maxy
+    var boites = [];
 
     hidden var _suivi;
     hidden var _requete = false;
@@ -475,6 +478,30 @@ class Parcours {
         centreY = (minY + maxY) / 2.0;
         var r = (maxX - minX) > (maxY - minY) ? (maxX - minX) / 2.0 : (maxY - minY) / 2.0;
         rayon = r < 50.0 ? 50.0 : r;
+        var nbBoites = (n - 2) / BLOC_DESSIN + 1;
+        var bt = new [nbBoites * 4];
+        for (var k = 0; k < nbBoites; k++) {
+            var i0 = k * BLOC_DESSIN;
+            var i1 = i0 + BLOC_DESSIN;
+            if (i1 > n - 1) {
+                i1 = n - 1;
+            }
+            var bx0 = x[i0];
+            var bx1 = bx0;
+            var by0 = y[i0];
+            var by1 = by0;
+            for (var j = i0 + 1; j <= i1; j++) {
+                if (x[j] < bx0) { bx0 = x[j]; }
+                if (x[j] > bx1) { bx1 = x[j]; }
+                if (y[j] < by0) { by0 = y[j]; }
+                if (y[j] > by1) { by1 = y[j]; }
+            }
+            bt[k * 4] = bx0;
+            bt[k * 4 + 1] = bx1;
+            bt[k * 4 + 2] = by0;
+            bt[k * 4 + 3] = by1;
+        }
+        boites = bt;
         pret = n >= 2;
     }
 

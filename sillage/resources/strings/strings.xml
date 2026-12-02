@@ -12,4 +12,7 @@
     <string id="orientCap">Sens de marche en haut</string>
     <string id="alertesTitre">Vibrations d'alerte</string>
     <string id="fondCarteTitre">Afficher les chemins autour du parcours</string>
+    <string id="satTitre">Satellites</string>
+    <string id="satGps">GPS seul (économise la batterie)</string>
+    <string id="satGalileo">GPS + Galileo (plus précis en forêt et en ville)</string>
 </strings>

@@ -100,12 +100,13 @@ function ouvrirMenuPause() {
 }
 
 function ouvrirMenuPrincipal() {
-    var o = lirePropriete("orientation", 1);
+    var s = getApp().suivi;
+    var o = s.rOrientation;
     var m = new WatchUi.Menu2({:title => "Sillage"});
     m.addItem(new WatchUi.MenuItem("Recharger le parcours", "Depuis Internet", :recharger, null));
     m.addItem(new WatchUi.MenuItem("Orientation", o == 1 ? "Sens de marche en haut" : "Nord en haut", :orientation, null));
     m.addItem(new WatchUi.MenuItem("Me relocaliser", "Sur tout le parcours", :relocaliser, null));
-    var fc = lirePropriete("fondCarte", true) == true;
+    var fc = s.rFond;
     m.addItem(new WatchUi.MenuItem("Chemins autour", fc ? "Affichés" : "Masqués", :fondCarte, null));
     WatchUi.pushView(m, new DelegueMenuPrincipal(), WatchUi.SLIDE_UP);
 }
@@ -157,13 +158,13 @@ class DelegueMenuPrincipal extends WatchUi.Menu2InputDelegate {
             s.parcours.demarrer();
             s.fond.recharger();
         } else if (id == :orientation) {
-            var o = lirePropriete("orientation", 1);
-            Application.Properties.setValue("orientation", o == 1 ? 0 : 1);
+            Application.Properties.setValue("orientation", s.rOrientation == 1 ? 0 : 1);
+            s.chargerReglages();
         } else if (id == :relocaliser) {
             s.relocaliser();
         } else if (id == :fondCarte) {
-            var fc = lirePropriete("fondCarte", true) == true;
-            Application.Properties.setValue("fondCarte", !fc);
+            Application.Properties.setValue("fondCarte", !s.rFond);
+            s.chargerReglages();
         }
         WatchUi.requestUpdate();
     }

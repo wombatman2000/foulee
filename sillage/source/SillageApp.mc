@@ -3,6 +3,7 @@ import Toybox.Lang;
 import Toybox.Application;
 import Toybox.WatchUi;
 import Toybox.Timer;
+import Toybox.System;
 
 class SillageApp extends Application.AppBase {
     var suivi = null;
@@ -36,13 +37,21 @@ class SillageApp extends Application.AppBase {
     // Réglages modifiés depuis Garmin Connect (version installée via le store)
     function onSettingsChanged() {
         if (suivi != null) {
+            if (suivi.chargerReglages()) {
+                suivi.arreterGps();
+                suivi.demarrerGps();
+            }
             suivi.parcours.demarrer();
         }
         WatchUi.requestUpdate();
     }
 
+    // Une seule mise à jour par seconde : quand le GPS envoie des points,
+    // c'est lui qui déclenche le dessin ; la minuterie ne prend le relais que s'il se tait
     function tic() as Void {
-        WatchUi.requestUpdate();
+        if (suivi == null || System.getTimer() - suivi.dernierFix > 1500) {
+            WatchUi.requestUpdate();
+        }
     }
 }
 

@@ -21,6 +21,7 @@ class VueSuivi extends WatchUi.View {
     hidden var _ech = 1.0;
     hidden var _cx = 0;
     hidden var _cy = 0;
+    hidden var _polices = null;   // [police allure, restant, chrono, hauteur totale] calculées une fois
 
     function initialize() {
         View.initialize();
@@ -66,7 +67,7 @@ class VueSuivi extends WatchUi.View {
         }
 
         var surPosition = s.aFix && s.lat != null;
-        var capEnHaut = surPosition && lirePropriete("orientation", 1) == 1;
+        var capEnHaut = surPosition && s.rOrientation == 1;
         var rot = capEnHaut ? s.cap : 0.0;
         _c = Math.cos(rot);
         _s = Math.sin(rot);
@@ -89,30 +90,52 @@ class VueSuivi extends WatchUi.View {
             dessinerChemins(dc, s.fond, w, h);
         }
 
-        // Tracé : déjà parcouru en gris, reste en bleu
+        // Tracé : déjà parcouru en gris, reste en bleu.
+        // On ne calcule que les morceaux dont la boîte touche la zone visible.
         dc.setPenWidth(6);
         var n = p.nb;
         var tx = p.px;
         var ty = p.py;
-        var x0 = 0;
-        var y0 = 0;
+        var bt = p.boites;
+        var rv = (w / 2 + 60).toFloat() / _ech;
+        var vx0 = _ox - rv;
+        var vx1 = _ox + rv;
+        var vy0 = _oy - rv;
+        var vy1 = _oy + rv;
         var couleur = -1;
-        for (var i = 0; i < n; i++) {
-            var dx = tx[i] - _ox;
-            var dy = ty[i] - _oy;
-            var sx = (_cx + (dx * _c - dy * _s) * _ech).toNumber();
-            var sy = (_cy - (dx * _s + dy * _c) * _ech).toNumber();
-            if (i > 0 && !((x0 < -20 && sx < -20) || (x0 > w + 20 && sx > w + 20) ||
-                           (y0 < -20 && sy < -20) || (y0 > h + 20 && sy > h + 20))) {
-                var cl = (surPosition && i <= s.idx) ? COULEUR_FAIT : COULEUR_TRACE;
-                if (cl != couleur) {
-                    dc.setColor(cl, Graphics.COLOR_TRANSPARENT);
-                    couleur = cl;
-                }
-                dc.drawLine(x0, y0, sx, sy);
+        var nbBoites = bt.size() / 4;
+        var fait = surPosition ? s.idx : -1;
+        for (var k = 0; k < nbBoites; k++) {
+            var b = k * 4;
+            if (bt[b] > vx1 || bt[b + 1] < vx0 || bt[b + 2] > vy1 || bt[b + 3] < vy0) {
+                continue;
             }
-            x0 = sx;
-            y0 = sy;
+            var i0 = k * BLOC_DESSIN;
+            var i1 = i0 + BLOC_DESSIN;
+            if (i1 > n - 1) {
+                i1 = n - 1;
+            }
+            var dx = tx[i0] - _ox;
+            var dy = ty[i0] - _oy;
+            var x0 = (_cx + (dx * _c - dy * _s) * _ech).toNumber();
+            var y0 = (_cy - (dx * _s + dy * _c) * _ech).toNumber();
+            for (var i = i0 + 1; i <= i1; i++) {
+                dx = tx[i] - _ox;
+                dy = ty[i] - _oy;
+                var sx = (_cx + (dx * _c - dy * _s) * _ech).toNumber();
+                var sy = (_cy - (dx * _s + dy * _c) * _ech).toNumber();
+                if (!((x0 < -20 && sx < -20) || (x0 > w + 20 && sx > w + 20) ||
+                      (y0 < -20 && sy < -20) || (y0 > h + 20 && sy > h + 20))) {
+                    var cl = (i <= fait) ? COULEUR_FAIT : COULEUR_TRACE;
+                    if (cl != couleur) {
+                        dc.setColor(cl, Graphics.COLOR_TRANSPARENT);
+                        couleur = cl;
+                    }
+                    dc.drawLine(x0, y0, sx, sy);
+                }
+                x0 = sx;
+                y0 = sy;
+            }
         }
 
         // Arrivée puis départ
@@ -285,18 +308,24 @@ class VueSuivi extends WatchUi.View {
             valeur = s.aFix ? (s.vitesseLissee * 3.6).format("%.1f") : "--";
             unite = "km/h";
         }
-        // Tailles adaptées à l'écran : on réduit si les trois blocs ne tiennent pas
-        var fA = Graphics.FONT_NUMBER_HOT;
-        var fB = Graphics.FONT_NUMBER_MEDIUM;
-        var fC = Graphics.FONT_NUMBER_MILD;
-        var ht = dc.getFontHeight(Graphics.FONT_XTINY);
-        var total = 3 * ht + dc.getFontHeight(fA) + dc.getFontHeight(fB) + dc.getFontHeight(fC);
-        if (total > h - 40) {
-            fA = Graphics.FONT_NUMBER_MEDIUM;
-            fB = Graphics.FONT_NUMBER_MILD;
-            total = 3 * ht + dc.getFontHeight(fA) + 2 * dc.getFontHeight(fB);
+        // Tailles adaptées à l'écran (calculées une seule fois)
+        if (_polices == null) {
+            var pA = Graphics.FONT_NUMBER_HOT;
+            var pB = Graphics.FONT_NUMBER_MEDIUM;
+            var pC = Graphics.FONT_NUMBER_MILD;
+            var ht = dc.getFontHeight(Graphics.FONT_XTINY);
+            var tot = 3 * ht + dc.getFontHeight(pA) + dc.getFontHeight(pB) + dc.getFontHeight(pC);
+            if (tot > h - 40) {
+                pA = Graphics.FONT_NUMBER_MEDIUM;
+                pB = Graphics.FONT_NUMBER_MILD;
+                tot = 3 * ht + dc.getFontHeight(pA) + 2 * dc.getFontHeight(pB);
+            }
+            _polices = [pA, pB, pC, tot];
         }
-        var y = (h - total) / 2 + 6;
+        var fA = _polices[0];
+        var fB = _polices[1];
+        var fC = _polices[2];
+        var y = (h - _polices[3]) / 2 + 6;
         y = grandChiffre(dc, cx, y, s.enAllure() ? "ALLURE" : "VITESSE", valeur, unite, fA);
         dc.setColor(0x333333, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
