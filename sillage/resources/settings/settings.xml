@@ -27,8 +27,9 @@
     </setting>
     <setting propertyKey="@Properties.satellites" title="@Strings.satTitre">
         <settingConfig type="list">
-            <listEntry value="0">@Strings.satGps</listEntry>
-            <listEntry value="1">@Strings.satGalileo</listEntry>
+            <listEntry value="0">@Strings.satAuto</listEntry>
+            <listEntry value="1">@Strings.satGps</listEntry>
+            <listEntry value="2">@Strings.satGalileo</listEntry>
         </settingConfig>
     </setting>
 </settings>

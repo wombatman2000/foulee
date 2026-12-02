@@ -13,6 +13,7 @@
     <string id="alertesTitre">Vibrations d'alerte</string>
     <string id="fondCarteTitre">Afficher les chemins autour du parcours</string>
     <string id="satTitre">Satellites</string>
-    <string id="satGps">GPS seul (économise la batterie)</string>
+    <string id="satAuto">Automatique (recherche rapide, puis économe)</string>
+    <string id="satGps">GPS seul (le plus économe)</string>
     <string id="satGalileo">GPS + Galileo (plus précis en forêt et en ville)</string>
 </strings>

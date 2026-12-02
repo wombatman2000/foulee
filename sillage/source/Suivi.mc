@@ -46,6 +46,8 @@ class Suivi {
     hidden var _compteSens = 0;
     hidden var _derniereAlerte = 0;
     hidden var _compteRecherche = 0;
+    hidden var _economeActif = false;   // mode automatique : passé en GPS seul
+    hidden var _bonsFix = 0;            // points GPS de bonne qualité d'affilée
 
     // Réglages gardés en mémoire (relus seulement quand ils changent)
     var rSeuil = 40;
@@ -53,7 +55,7 @@ class Suivi {
     var rSport = 2;
     var rOrientation = 1;
     var rFond = true;
-    var rSatellites = 0;          // 0 = GPS seul (économe), 1 = GPS + Galileo
+    var rSatellites = 0;          // 0 = automatique, 1 = GPS seul, 2 = GPS + Galileo
     var dernierFix = 0;           // heure du dernier point GPS reçu
 
     function initialize() {
@@ -76,17 +78,23 @@ class Suivi {
 
     // ---------- GPS ----------
 
-    // GPS seul par défaut : c'est le réglage qui consomme le moins
+    // Mode automatique : GPS + Galileo pour trouver vite la position,
+    // puis GPS seul (plus économe) une fois le signal bien établi
     function demarrerGps() {
+        var multi = (rSatellites == 2) || (rSatellites == 0 && !_economeActif);
+        appliquerGps(multi);
+    }
+
+    hidden function appliquerGps(multi) {
         var options = null;
         if (Position has :hasConfigurationSupport) {
-            var conf = (rSatellites == 1) ? Position.CONFIGURATION_GPS_GALILEO : Position.CONFIGURATION_GPS;
+            var conf = multi ? Position.CONFIGURATION_GPS_GALILEO : Position.CONFIGURATION_GPS;
             if (Position.hasConfigurationSupport(conf)) {
                 options = {:acquisitionType => Position.LOCATION_CONTINUOUS, :configuration => conf};
             }
         }
         if (options == null && (Position has :CONSTELLATION_GPS)) {
-            var c = (rSatellites == 1) ? [Position.CONSTELLATION_GPS, Position.CONSTELLATION_GALILEO] : [Position.CONSTELLATION_GPS];
+            var c = multi ? [Position.CONSTELLATION_GPS, Position.CONSTELLATION_GALILEO] : [Position.CONSTELLATION_GPS];
             options = {:acquisitionType => Position.LOCATION_CONTINUOUS, :constellations => c};
         }
         try {
@@ -99,6 +107,30 @@ class Suivi {
         Position.enableLocationEvents(Position.LOCATION_CONTINUOUS, method(:surPosition));
     }
 
+    // Appelé chaque seconde : bascule entre recherche rapide et mode économe
+    function surveillerGps() {
+        if (rSatellites != 0) {
+            return;
+        }
+        if (!_economeActif && _bonsFix >= 30) {
+            _economeActif = true;
+            appliquerGps(false);
+        } else if (_economeActif && System.getTimer() - dernierFix > 20000) {
+            // signal perdu (tunnel, forêt dense...) : on reprend tous les satellites
+            _economeActif = false;
+            _bonsFix = 0;
+            appliquerGps(true);
+        }
+    }
+
+    // Après un changement de réglage
+    function redemarrerGps() {
+        _economeActif = false;
+        _bonsFix = 0;
+        arreterGps();
+        demarrerGps();
+    }
+
     function arreterGps() {
         Position.enableLocationEvents(Position.LOCATION_DISABLE, method(:surPosition));
     }
@@ -107,9 +139,15 @@ class Suivi {
         qualite = (info.accuracy == null) ? 0 : info.accuracy;
         if (info.position == null || qualite < Position.QUALITY_POOR) {
             aFix = false;   // l'écran sera redessiné par la minuterie
+            _bonsFix = 0;
             return;
         }
         dernierFix = System.getTimer();
+        if (qualite >= Position.QUALITY_GOOD) {
+            _bonsFix++;
+        } else {
+            _bonsFix = 0;
+        }
         var deg = info.position.toDegrees();
         lat = deg[0];
         lon = deg[1];

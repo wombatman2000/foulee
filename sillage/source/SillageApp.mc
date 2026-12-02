@@ -38,8 +38,7 @@ class SillageApp extends Application.AppBase {
     function onSettingsChanged() {
         if (suivi != null) {
             if (suivi.chargerReglages()) {
-                suivi.arreterGps();
-                suivi.demarrerGps();
+                suivi.redemarrerGps();
             }
             suivi.parcours.demarrer();
         }
@@ -49,6 +48,9 @@ class SillageApp extends Application.AppBase {
     // Une seule mise à jour par seconde : quand le GPS envoie des points,
     // c'est lui qui déclenche le dessin ; la minuterie ne prend le relais que s'il se tait
     function tic() as Void {
+        if (suivi != null) {
+            suivi.surveillerGps();
+        }
         if (suivi == null || System.getTimer() - suivi.dernierFix > 1500) {
             WatchUi.requestUpdate();
         }
