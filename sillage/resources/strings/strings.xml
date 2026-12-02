@@ -1,0 +1,15 @@
+<strings>
+    <string id="AppName">Sillage</string>
+    <string id="urlTitre">Adresse du fichier GPX (https://...)</string>
+    <string id="sportTitre">Type d'activité enregistrée</string>
+    <string id="sportRando">Randonnée</string>
+    <string id="sportMarche">Marche</string>
+    <string id="sportCourse">Course à pied</string>
+    <string id="sportVelo">Vélo</string>
+    <string id="seuilTitre">Alerte hors parcours au-delà de (m)</string>
+    <string id="orientTitre">Orientation de la carte</string>
+    <string id="orientNord">Nord en haut</string>
+    <string id="orientCap">Sens de marche en haut</string>
+    <string id="alertesTitre">Vibrations d'alerte</string>
+    <string id="fondCarteTitre">Afficher les chemins autour du parcours</string>
+</strings>

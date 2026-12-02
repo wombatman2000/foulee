@@ -1,0 +1,9 @@
+<properties>
+    <!-- Adresse par defaut : remplace simplement ce fichier dans ton depot GitHub "foulee" -->
+    <property id="urlParcours" type="string">https://raw.githubusercontent.com/wombatman2000/foulee/main/montre/parcours.gpx</property>
+    <property id="sport" type="number">2</property>
+    <property id="seuilEcart" type="number">40</property>
+    <property id="orientation" type="number">1</property>
+    <property id="alertes" type="boolean">true</property>
+    <property id="fondCarte" type="boolean">true</property>
+</properties>

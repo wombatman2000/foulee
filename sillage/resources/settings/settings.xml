@@ -1,0 +1,28 @@
+<settings>
+    <setting propertyKey="@Properties.urlParcours" title="@Strings.urlTitre">
+        <settingConfig type="alphaNumeric" />
+    </setting>
+    <setting propertyKey="@Properties.sport" title="@Strings.sportTitre">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.sportRando</listEntry>
+            <listEntry value="1">@Strings.sportMarche</listEntry>
+            <listEntry value="2">@Strings.sportCourse</listEntry>
+            <listEntry value="3">@Strings.sportVelo</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.seuilEcart" title="@Strings.seuilTitre">
+        <settingConfig type="numeric" min="10" max="500" />
+    </setting>
+    <setting propertyKey="@Properties.orientation" title="@Strings.orientTitre">
+        <settingConfig type="list">
+            <listEntry value="0">@Strings.orientNord</listEntry>
+            <listEntry value="1">@Strings.orientCap</listEntry>
+        </settingConfig>
+    </setting>
+    <setting propertyKey="@Properties.alertes" title="@Strings.alertesTitre">
+        <settingConfig type="boolean" />
+    </setting>
+    <setting propertyKey="@Properties.fondCarte" title="@Strings.fondCarteTitre">
+        <settingConfig type="boolean" />
+    </setting>
+</settings>

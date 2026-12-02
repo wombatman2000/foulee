@@ -1,0 +1,67 @@
+# Compile l'appli Sillage (montre Garmin Venu 2S) à chaque modification de son code,
+# puis publie Sillage.iq et Sillage.prg dans les « Releases » du dépôt.
+name: Sillage
+
+on:
+  push:
+    branches: [main]
+    paths: ["sillage/**", ".github/workflows/sillage.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  compiler:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Installer le gestionnaire du kit Garmin
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/lindell/connect-iq-sdk-manager-cli/master/install.sh | sh -s -- -b "$HOME/bin" -d v0.8.4
+          echo "$HOME/bin" >> "$GITHUB_PATH"
+
+      - name: Télécharger le kit Garmin et la Venu 2S
+        env:
+          GARMIN_USERNAME: ${{ secrets.GARMIN_USERNAME }}
+          GARMIN_PASSWORD: ${{ secrets.GARMIN_PASSWORD }}
+        run: |
+          if [ -z "$GARMIN_USERNAME" ] || [ -z "$GARMIN_PASSWORD" ]; then echo "Secrets GARMIN_USERNAME / GARMIN_PASSWORD manquants"; exit 1; fi
+          connect-iq-sdk-manager agreement accept
+          connect-iq-sdk-manager login
+          connect-iq-sdk-manager sdk set "^9.3.0"
+          echo "$(connect-iq-sdk-manager sdk current-path --bin)" >> "$GITHUB_PATH"
+          connect-iq-sdk-manager device download --manifest=sillage/manifest.xml
+
+      - name: Préparer la clé de développeur
+        env:
+          DEVELOPER_KEY: ${{ secrets.DEVELOPER_KEY }}
+        run: |
+          if [ -z "$DEVELOPER_KEY" ]; then echo "Secret DEVELOPER_KEY manquant"; exit 1; fi
+          printf '%s' "$DEVELOPER_KEY" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/developer_key.der"
+
+      - name: Compiler
+        run: |
+          mkdir -p sortie
+          monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -e -r -w -o sortie/Sillage.iq
+          monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -d venu2s -r -w -o sortie/Sillage.prg
+          ls -l sortie
+
+      - name: Publier
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: sillage-${{ github.run_number }}
+          name: Sillage (compilation ${{ github.run_number }})
+          body: |
+            Fichier à envoyer sur la boutique Garmin : Sillage.iq
+            Commit : ${{ github.sha }}
+          files: |
+            sortie/Sillage.iq
+            sortie/Sillage.prg
+          make_latest: true
