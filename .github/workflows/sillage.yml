@@ -15,9 +15,9 @@ jobs:
   compiler:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
 
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v5
         with:
           distribution: temurin
           java-version: "17"
@@ -38,18 +38,35 @@ jobs:
           connect-iq-sdk-manager sdk set "^9.3.0"
           echo "$(connect-iq-sdk-manager sdk current-path --bin)" >> "$GITHUB_PATH"
           connect-iq-sdk-manager device download --manifest=sillage/manifest.xml
+          echo "::notice::Kit Garmin et Venu 2S téléchargés"
 
       - name: Préparer la clé de développeur
         env:
           DEVELOPER_KEY: ${{ secrets.DEVELOPER_KEY }}
         run: |
-          if [ -z "$DEVELOPER_KEY" ]; then echo "Secret DEVELOPER_KEY manquant"; exit 1; fi
-          printf '%s' "$DEVELOPER_KEY" | tr -d ' \n\r' | base64 -d > "$RUNNER_TEMP/developer_key.der"
+          if [ -z "$DEVELOPER_KEY" ]; then echo "::error::Secret DEVELOPER_KEY vide ou absent"; exit 1; fi
+          # garde seulement les caractères base64 (enlève espaces, retours à la ligne, guillemets collés par erreur)
+          printf '%s' "$DEVELOPER_KEY" | tr -cd 'A-Za-z0-9+/=' > "$RUNNER_TEMP/cle.b64"
+          LONGUEUR=$(wc -c < "$RUNNER_TEMP/cle.b64")
+          if ! base64 -d "$RUNNER_TEMP/cle.b64" > "$RUNNER_TEMP/developer_key.der" 2>/dev/null; then
+            echo "::error::Clé DEVELOPER_KEY illisible ($LONGUEUR caractères base64, attendu 3164)"; exit 1
+          fi
+          TAILLE=$(wc -c < "$RUNNER_TEMP/developer_key.der")
+          if [ "$TAILLE" -ne 2373 ]; then
+            echo "::error::Clé DEVELOPER_KEY incomplète ($LONGUEUR caractères base64, attendu 3164)"; exit 1
+          fi
+          echo "::notice::Clé de développeur correcte"
 
       - name: Compiler
         run: |
           mkdir -p sortie
-          monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -e -r -w -o sortie/Sillage.iq
+          if ! monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -e -r -w -o sortie/Sillage.iq > "$RUNNER_TEMP/compil.log" 2>&1; then
+            cat "$RUNNER_TEMP/compil.log"
+            # erreurs de compilation affichées sur la page publique du run
+            grep -i "error" "$RUNNER_TEMP/compil.log" | head -10 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+          cat "$RUNNER_TEMP/compil.log"
           monkeyc -f sillage/monkey.jungle -y "$RUNNER_TEMP/developer_key.der" -d venu2s -r -w -o sortie/Sillage.prg
           ls -l sortie
 
