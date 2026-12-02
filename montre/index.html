@@ -66,7 +66,7 @@
       <div class="stats">
         <div class="stat"><b id="sDist">–</b><small>distance</small></div>
         <div class="stat"><b id="sDen">–</b><small>dénivelé +</small></div>
-        <div class="stat"><b id="sPts">–</b><small>points</small></div>
+        <div class="stat"><b id="sChem">…</b><small>chemins autour</small></div>
       </div>
       <label for="nom">Nom du parcours</label>
       <input id="nom" type="text" autocomplete="off">
@@ -114,6 +114,8 @@
   "use strict";
   var DEFAUT = { cle: "", depot: "wombatman2000/foulee", branche: "main", chemin: "montre/parcours.gpx" };
   var MAX_POINTS = 1500;
+  var MARGE_CHEMINS = 250;   // mètres autour du parcours
+  var MAX_POINTS_FOND = 4000;
   var TOLERANCE = 4; // mètres : précision gardée après allègement
 
   // ---------- stockage local ----------
@@ -143,7 +145,20 @@
       try {
         courant = analyser(String(lecteur.result), f.name);
         afficher();
-        message($("msg"), "info", "Parcours prêt. Vérifie le nom puis envoie-le.");
+        message($("msg"), "info", "Recherche des chemins autour du parcours…");
+        var c = courant;
+        c.attente = chercherChemins(c).then(function (fond) {
+          c.fond = fond;
+          if (courant !== c) return;
+          $("sChem").textContent = fond.lignes.length;
+          dessiner(c.pts, fond.lignes);
+          message($("msg"), "info", "Parcours prêt avec " + fond.lignes.length + " chemins autour. Vérifie le nom puis envoie-le.");
+        }, function () {
+          c.fond = null;
+          if (courant !== c) return;
+          $("sChem").textContent = "–";
+          message($("msg"), "info", "Parcours prêt, mais les chemins n'ont pas pu être récupérés (réseau ou serveur occupé). Tu peux l'envoyer quand même : la montre affichera la trace seule.");
+        });
       } catch (err) {
         courant = null;
         $("apercu").style.display = "none";
@@ -225,11 +240,11 @@
     $("nom").value = courant.nom;
     $("sDist").textContent = fmtDist(courant.dist);
     $("sDen").textContent = courant.den > 0 ? Math.round(courant.den) + " m" : "–";
-    $("sPts").textContent = courant.pts.length;
-    dessiner(courant.pts);
+    $("sChem").textContent = "…";
+    dessiner(courant.pts, []);
   }
 
-  function dessiner(pts) {
+  function dessiner(pts, lignes) {
     var cv = $("dessin"), ctx = cv.getContext("2d"), W = cv.width, H = cv.height, m = 30;
     var pr = projeteur(pts), xy = pts.map(pr);
     var minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
@@ -238,6 +253,14 @@
     var ox = (W - (maxX - minX) * ech) / 2, oy = (H - (maxY - minY) * ech) / 2;
     function e(p) { return [ox + (p[0] - minX) * ech, H - oy - (p[1] - minY) * ech]; }
     ctx.clearRect(0, 0, W, H);
+    var base = pr([+pts[0][0].toFixed(6), +pts[0][1].toFixed(6)]);
+    ctx.lineJoin = "round"; ctx.lineCap = "round";
+    (lignes || []).forEach(function (l) {
+      ctx.strokeStyle = COULEURS[l.t]; ctx.lineWidth = l.t === "r" ? 4 : 3;
+      ctx.beginPath();
+      l.p.forEach(function (q, i) { var s = e([q[0] + base[0], q[1] + base[1]]); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
+      ctx.stroke();
+    });
     ctx.lineWidth = 7; ctx.lineJoin = "round"; ctx.lineCap = "round"; ctx.strokeStyle = "#00aaff";
     ctx.beginPath();
     xy.forEach(function (p, i) { var s = e(p); if (i) ctx.lineTo(s[0], s[1]); else ctx.moveTo(s[0], s[1]); });
@@ -246,6 +269,118 @@
     ctx.fillStyle = "#fff"; ctx.beginPath(); ctx.arc(f[0], f[1], 14, 0, 7); ctx.fill();
     ctx.fillStyle = "#ff3333"; ctx.beginPath(); ctx.arc(f[0], f[1], 8, 0, 7); ctx.fill();
     ctx.fillStyle = "#33cc66"; ctx.beginPath(); ctx.arc(d[0], d[1], 11, 0, 7); ctx.fill();
+  }
+
+  // ---------- chemins OpenStreetMap autour du parcours ----------
+  var COULEURS = { c: "#8a8a8a", r: "#d0d0d0", e: "#1f5f8b" };
+  var CHEMINS = /^(path|footway|track|bridleway|cycleway|steps|pedestrian)$/;
+  var ROUTES = /^(residential|unclassified|tertiary|tertiary_link|secondary|secondary_link|primary|primary_link|trunk|trunk_link|motorway|motorway_link|living_street|road|service)$/;
+
+  function chercherChemins(c) {
+    var pts = c.pts;
+    var la0 = +pts[0][0].toFixed(6), lo0 = +pts[0][1].toFixed(6);   // même origine que la montre
+    var R = 6371000, rad = Math.PI / 180, cosl = Math.cos(la0 * rad);
+    function xy(la, lo) { return [(lo - lo0) * rad * cosl * R, (la - la0) * rad * R]; }
+    var rxy = pts.map(function (p) { return xy(p[0], p[1]); });
+    // tracé simplifié pour la requête
+    var tol = 30, g, q;
+    do { g = dp(rxy, tol); q = pts.filter(function (_, i) { return g[i]; }); tol *= 1.5; } while (q.length > 150);
+    var autour = q.map(function (p) { return p[0].toFixed(5) + "," + p[1].toFixed(5); }).join(",");
+    var requete = "[out:json][timeout:40];(" +
+      'way["highway"](around:' + MARGE_CHEMINS + "," + autour + ");" +
+      'way["waterway"~"^(river|stream|canal)$"](around:' + MARGE_CHEMINS + "," + autour + ");" +
+      ");out tags geom;";
+    // serveur principal, puis serveurs de secours s'il est occupé
+    var serveurs = ["https://overpass-api.de/api/interpreter", "https://overpass.kumi.systems/api/interpreter",
+                    "https://overpass.private.coffee/api/interpreter"];
+    function essayer(k) {
+      var ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+      var minuteur = ctrl ? setTimeout(function () { ctrl.abort(); }, 45000) : null;
+      return fetch(serveurs[k], {
+        method: "POST",
+        headers: { "Content-Type": "application/x-www-form-urlencoded" },
+        body: "data=" + encodeURIComponent(requete),
+        signal: ctrl ? ctrl.signal : undefined
+      }).then(function (r) {
+        if (minuteur) clearTimeout(minuteur);
+        if (!r.ok) throw new Error("overpass " + r.status);
+        return r.json();
+      }).catch(function (err) {
+        if (minuteur) clearTimeout(minuteur);
+        if (k + 1 < serveurs.length) return essayer(k + 1);
+        throw err;
+      });
+    }
+    return essayer(0).then(function (j) {
+      return construireFond(j.elements || [], xy, rxy, la0, lo0);
+    });
+  }
+
+  function construireFond(elements, xy, rxy, la0, lo0) {
+    // échantillons du parcours tous les 25 m, rangés dans une grille pour tester vite la distance
+    var CELL = 300, grille = {}, lim = MARGE_CHEMINS + 50;
+    function ranger(x, y) { var k = Math.floor(x / CELL) + "_" + Math.floor(y / CELL); (grille[k] = grille[k] || []).push([x, y]); }
+    for (var i = 0; i < rxy.length; i++) {
+      ranger(rxy[i][0], rxy[i][1]);
+      if (i + 1 < rxy.length) {
+        var dx = rxy[i + 1][0] - rxy[i][0], dy = rxy[i + 1][1] - rxy[i][1], n = Math.floor(Math.hypot(dx, dy) / 25);
+        for (var k = 1; k < n; k++) ranger(rxy[i][0] + dx * k / n, rxy[i][1] + dy * k / n);
+      }
+    }
+    function proche(p) {
+      var cx = Math.floor(p[0] / CELL), cy = Math.floor(p[1] / CELL);
+      for (var a = -1; a <= 1; a++) for (var b = -1; b <= 1; b++) {
+        var l = grille[(cx + a) + "_" + (cy + b)]; if (!l) continue;
+        for (var m = 0; m < l.length; m++) if (Math.abs(l[m][0] - p[0]) < lim && Math.abs(l[m][1] - p[1]) < lim && Math.hypot(l[m][0] - p[0], l[m][1] - p[1]) < lim) return true;
+      }
+      return false;
+    }
+    var brut = [];
+    elements.forEach(function (el) {
+      if (el.type !== "way" || !el.geometry || !el.tags) return;
+      var t = null, h = el.tags.highway;
+      if (el.tags.waterway) t = "e";
+      else if (h && CHEMINS.test(h)) t = "c";
+      else if (h && ROUTES.test(h) && !(h === "service" && /^(driveway|parking_aisle|drive-through)$/.test(el.tags.service || ""))) t = "r";
+      if (!t) return;
+      // points intermédiaires tous les 40 m, pour ne pas perdre une longue ligne droite qui traverse la zone
+      var dense = [];
+      el.geometry.forEach(function (g, i) {
+        var p = xy(g.lat, g.lon);
+        if (i > 0) {
+          var a = dense[dense.length - 1], n = Math.floor(Math.hypot(p[0] - a[0], p[1] - a[1]) / 40);
+          for (var k = 1; k < n; k++) dense.push([a[0] + (p[0] - a[0]) * k / n, a[1] + (p[1] - a[1]) * k / n]);
+        }
+        dense.push(p);
+      });
+      var run = [];
+      dense.forEach(function (p) {
+        if (proche(p)) run.push(p);
+        else { if (run.length > 1) brut.push({ t: t, p: run }); run = []; }
+      });
+      if (run.length > 1) brut.push({ t: t, p: run });
+    });
+    // simplification jusqu'à tenir dans la montre
+    var tol = 3, lignes, total;
+    do {
+      total = 0;
+      lignes = brut.map(function (l) {
+        var g = dp(l.p, tol), p = l.p.filter(function (_, i) { return g[i]; });
+        total += p.length;
+        return { t: l.t, p: p };
+      });
+      tol *= 1.6;
+    } while (total > MAX_POINTS_FOND);
+    var ordre = { e: 0, r: 1, c: 2 };
+    lignes.sort(function (a, b) { return ordre[a.t] - ordre[b.t]; });
+    var txt = "S1\no " + Math.round(la0 * 1e6) + " " + Math.round(lo0 * 1e6) + "\n" +
+      lignes.map(function (l) { return l.t + " " + l.p.map(function (p) { return Math.round(p[0]) + " " + Math.round(p[1]); }).join(" "); }).join("\n") + "\n";
+    return { lignes: lignes, texte: txt, points: total };
+  }
+
+  function cheminFond() {
+    var p = reglages.chemin, i = p.lastIndexOf("/");
+    return (i >= 0 ? p.slice(0, i + 1) : "") + "fond.txt";
   }
 
   // GPX compact lu par la montre
@@ -282,16 +417,23 @@
     if (r.status === 409 || r.status === 422) return "GitHub a refusé l'envoi (conflit). Réessaie dans quelques secondes.";
     return "Erreur GitHub (" + r.status + ").";
   }
-  function envoyerGpx(nom, gpx) {
+  function envoyerGpx(nom, gpx, fond) {
     if (!reglages.cle) { $("reglages").open = true; return Promise.reject(new Error("Ajoute d'abord ta clé GitHub dans les réglages, en bas de la page.")); }
-    return api("GET", reglages.chemin).then(function (r) {
+    // les chemins d'abord, puis le parcours : la montre lit les deux à la suite
+    var texteFond = fond || "S1\n";
+    return envoyerFichier(cheminFond(), texteFond, "Chemins montre : " + nom).then(function () {
+      return envoyerFichier(reglages.chemin, gpx, "Parcours montre : " + nom);
+    });
+  }
+  function envoyerFichier(chemin, contenu, messageCommit) {
+    return api("GET", chemin).then(function (r) {
       if (r.status === 200) return r.json().then(function (j) { return j.sha; });
       if (r.status === 404) return null; // premier envoi : le fichier sera créé
       throw new Error(expliquer(r));
     }).then(function (sha) {
-      var corps = { message: "Parcours montre : " + nom, content: b64(gpx), branch: reglages.branche };
+      var corps = { message: messageCommit, content: b64(contenu), branch: reglages.branche };
       if (sha) corps.sha = sha;
-      return api("PUT", reglages.chemin, corps);
+      return api("PUT", chemin, corps);
     }).then(function (r) {
       if (r.status !== 200 && r.status !== 201) throw new Error(expliquer(r));
     }, function (err) {
@@ -303,11 +445,14 @@
   $("envoyer").addEventListener("click", function () {
     if (!courant) return;
     var nom = $("nom").value.trim() || courant.nom;
-    var gpx = versGpx(nom, courant.pts);
+    var c = courant;
+    var gpx = versGpx(nom, c.pts);
     var bouton = $("envoyer");
     bouton.disabled = true; bouton.textContent = "Envoi…";
-    envoyerGpx(nom, gpx).then(function () {
-      ajouterHistorique(nom, courant.dist, gpx);
+    (c.attente || Promise.resolve()).then(function () {
+      return envoyerGpx(nom, gpx, c.fond ? c.fond.texte : null);
+    }).then(function () {
+      ajouterHistorique(nom, c.dist, gpx, c.fond ? c.fond.texte : null);
       message($("msg"), "ok", "✓ <b>" + nom + "</b> est prêt pour la montre.<br>Ouvre Sillage sur la Venu 2S (ou appui long → <i>Recharger le parcours</i>), avec Garmin Connect ouvert sur l'iPhone.");
     }).catch(function (err) {
       message($("msg"), "err", err.message);
@@ -317,9 +462,9 @@
   });
 
   // ---------- historique ----------
-  function ajouterHistorique(nom, dist, gpx) {
+  function ajouterHistorique(nom, dist, gpx, fond) {
     historique = historique.filter(function (h) { return h.nom !== nom; });
-    historique.unshift({ nom: nom, dist: dist, date: Date.now(), gpx: gpx });
+    historique.unshift({ nom: nom, dist: dist, date: Date.now(), gpx: gpx, fond: fond || null });
     historique = historique.slice(0, 12);
     while (!ecrire("historique", historique) && historique.length > 1) historique.pop();
     dessinerHistorique();
@@ -338,8 +483,8 @@
         bt.textContent = "Renvoyer";
         bt.addEventListener("click", function () {
           bt.disabled = true; bt.textContent = "Envoi…";
-          envoyerGpx(h.nom, h.gpx).then(function () {
-            ajouterHistorique(h.nom, h.dist, h.gpx);
+          envoyerGpx(h.nom, h.gpx, h.fond).then(function () {
+            ajouterHistorique(h.nom, h.dist, h.gpx, h.fond);
             message($("msg"), "ok", "✓ <b>" + h.nom + "</b> est de nouveau sur la montre. Recharge le parcours dans Sillage.");
           }).catch(function (err) {
             bt.disabled = false; bt.textContent = "Renvoyer";
