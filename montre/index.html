@@ -478,12 +478,20 @@
       var d = new Date(h.date);
       li.innerHTML = '<div class="nom"><b></b><small>' + fmtDist(h.dist) + " · " + d.toLocaleDateString("fr-FR", { day: "numeric", month: "short" }) + (i === 0 ? " · sur la montre" : "") + "</small></div>";
       li.querySelector("b").textContent = h.nom;
-      if (i > 0) {
+      if (true) {
         var bt = document.createElement("button");
         bt.textContent = "Renvoyer";
         bt.addEventListener("click", function () {
           bt.disabled = true; bt.textContent = "Envoi…";
-          envoyerGpx(h.nom, h.gpx, h.fond).then(function () {
+          // parcours enregistré avant l'ajout des chemins : on les récupère maintenant
+          var avecFond = h.fond ? Promise.resolve(h.fond) : (function () {
+            message($("msg"), "info", "Recherche des chemins autour de « " + h.nom + " »…");
+            try {
+              var c = analyser(h.gpx, h.nom);
+              return chercherChemins(c).then(function (f) { h.fond = f.texte; return f.texte; }, function () { return null; });
+            } catch (e) { return Promise.resolve(null); }
+          })();
+          avecFond.then(function (fond) { return envoyerGpx(h.nom, h.gpx, fond); }).then(function () {
             ajouterHistorique(h.nom, h.dist, h.gpx, h.fond);
             message($("msg"), "ok", "✓ <b>" + h.nom + "</b> est de nouveau sur la montre. Recharge le parcours dans Sillage.");
           }).catch(function (err) {
