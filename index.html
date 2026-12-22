@@ -21,7 +21,7 @@
 :root{
   --bg:#EDF0F3; --surface:#FFFFFF; --sunk:#E2E7EC; --ink:#13202B; --muted:#5A6875; --line:#D3DAE1;
   --accent:#C63A23; --accent-soft:#F6E0DA; --on-accent:#FFFFFF;
-  --z-recup:#8796A6; --z-ef:#21907A; --z-seuil:#C48610; --z-as:#D9612A; --z-vma:#C02639;
+  --z-marche:#C3CCD5; --z-recup:#8796A6; --z-ef:#21907A; --z-seuil:#C48610; --z-as:#D9612A; --z-vma:#C02639;
   --ok:#1B7A58; --ok-soft:#DCEFE6; --warn:#A85A08; --warn-soft:#F6E8D4;
   --shadow:0 1px 2px rgba(19,32,43,.06),0 6px 18px rgba(19,32,43,.06);
   --f-display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
@@ -31,7 +31,7 @@
 @media (prefers-color-scheme: dark){ :root:not([data-theme="light"]){
   --bg:#0E141A; --surface:#17202A; --sunk:#202B36; --ink:#E6ECF1; --muted:#93A2B0; --line:#2A3642;
   --accent:#F06A4E; --accent-soft:#3A221D; --on-accent:#1A0E0B;
-  --z-recup:#7E90A2; --z-ef:#3BBF98; --z-seuil:#E6B03A; --z-as:#F0864A; --z-vma:#EC5664;
+  --z-marche:#46525E; --z-recup:#7E90A2; --z-ef:#3BBF98; --z-seuil:#E6B03A; --z-as:#F0864A; --z-vma:#EC5664;
   --ok:#4FCB97; --ok-soft:#173329; --warn:#F0A64E; --warn-soft:#3A2A16;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.25);
   color-scheme:dark;
@@ -39,7 +39,7 @@
 :root[data-theme="dark"]{
   --bg:#0E141A; --surface:#17202A; --sunk:#202B36; --ink:#E6ECF1; --muted:#93A2B0; --line:#2A3642;
   --accent:#F06A4E; --accent-soft:#3A221D; --on-accent:#1A0E0B;
-  --z-recup:#7E90A2; --z-ef:#3BBF98; --z-seuil:#E6B03A; --z-as:#F0864A; --z-vma:#EC5664;
+  --z-marche:#46525E; --z-recup:#7E90A2; --z-ef:#3BBF98; --z-seuil:#E6B03A; --z-as:#F0864A; --z-vma:#EC5664;
   --ok:#4FCB97; --ok-soft:#173329; --warn:#F0A64E; --warn-soft:#3A2A16;
   --shadow:0 1px 2px rgba(0,0,0,.3),0 8px 22px rgba(0,0,0,.25);
   color-scheme:dark;
@@ -301,9 +301,9 @@ const FOULEE = (() => {
   const ZPCT = { recup: [.55, .62], ef: [.62, .70], seuil: [.84, .88], vma: [.98, 1.03] };
   const AS = { '5k': [.93, .97], '10k': [.88, .92], semi: [.82, .86], marathon: [.76, .80] };
   const AS_LABEL = { '5k': 'AS5', '10k': 'AS10', semi: 'AS21', marathon: 'AS42' };
-  const ZNAME = { recup: 'Récup', ef: 'EF', seuil: 'Seuil', vma: 'VMA' };
+  const ZNAME = { marche: 'Marche', recup: 'Récup', ef: 'EF', seuil: 'Seuil', vma: 'VMA' };
   const zoneLabel = (z, goal) => z === 'as' ? (AS_LABEL[goal] || 'AS') : ZNAME[z];
-  const paceRange = (z, c) => { const p = z === 'as' ? (AS[c.goal] || AS['10k']) : ZPCT[z]; const v = c.vma || 14; return [3600 / (v * p[1]), 3600 / (v * p[0])]; };
+  const paceRange = (z, c) => { if (z === 'marche') return [600, 720]; const p = z === 'as' ? (AS[c.goal] || AS['10k']) : ZPCT[z]; const v = c.vma || 14; return [3600 / (v * p[1]), 3600 / (v * p[0])]; };
   const paceMid = (z, c) => { const r = paceRange(z, c); return (r[0] + r[1]) / 2; };
 
   function stepTD(st, c) {
@@ -350,7 +350,8 @@ const FOULEE = (() => {
   //  - most training time easy, at most 2 quality sessions a week (Seiler 2010; Stöggl & Sperlich 2015)
   //  - weekly volume chosen by bracket, grows ≤ 8 %/week up to a ceiling, lighter week every 4th week
   //    (Nielsen 2014: > 30 % over two weeks linked to distance-related injuries)
-  //  - longest run never more than 10 % above the longest of the previous weeks (Frandsen 2025)
+  //  - no session more than 10 % (7 % if knee/shin-prone) above the longest run of the previous 30 days (Frandsen 2025)
+  //  - no fast running under 15 km/week or during the 4 easy weeks of a comeback
   const S_ = (k, by, v, z) => ({ k, by, v, z });
   const round5 = x => Math.max(5, Math.round(x / 5) * 5);
   const cont = (min, z = 'ef') => [S_('run', 'time', min * 60, z)];
@@ -378,6 +379,9 @@ const FOULEE = (() => {
     { n: 2, by: 'time', v: 720, z: 'seuil', rec: 180 }, { n: 4, by: 'dist', v: 1500, z: 'as', rec: 90 },
     { n: 1, by: 'time', v: 1200, z: 'seuil', rec: 0 }, { n: 2, by: 'dist', v: 3000, z: 'as', rec: 150 },
   ];
+  // low volume (< 22 km/week): shorter blocks, so the fast part stays a small share of the week
+  const VMA_LOW = [{ n: 5, by: 'time', v: 120, rec: 120 }, { n: 4, by: 'time', v: 150, rec: 120 }];
+  const Q2_LOW = [{ n: 3, by: 'time', v: 300, z: 'seuil', rec: 90 }, { n: 2, by: 'time', v: 480, z: 'seuil', rec: 120 }];
   const ROLES = { 1: ['sl'], 2: ['q', 'sl'], 3: ['q', 'ef', 'sl'], 4: ['q', 'ef', 'q2', 'sl'], 5: ['ef', 'q', 'ef', 'q2', 'sl'], 6: ['ef', 'q', 'recup', 'q2', 'ef', 'sl'], 7: ['recup', 'q', 'ef', 'q2', 'ef', 'recup', 'sl'] };
   let seq = 0;
   const uid = p => p + Date.now().toString(36) + (seq++).toString(36) + Math.random().toString(36).slice(2, 6);
@@ -389,46 +393,76 @@ const FOULEE = (() => {
   const GROWTH = 1.08, LONG_GROWTH = 1.10, DELOAD = 0.78, TAPER = 0.7;
   const TEST_NOTE = "Test de VMA (demi-Cooper) : après l'échauffement, cours 6 minutes le plus vite possible à allure régulière. Ta VMA en km/h = distance parcourue en mètres ÷ 100 (ex. 1 450 m → 14,5 km/h). Mets-la ensuite à jour dans Plan › Modifier.";
 
+  const fragile = p => !!(p.knee || p.shin);
   function volumeSetup(p, opts = {}) {
     const cur = bracket(p.vol), max = bracket(p.volMax || p.vol);
-    const start = Math.max(6, (cur.lo + cur.hi) / 2);
-    const ceil = Math.max(start, max.hi);
+    const ceil = Math.max(6, (cur.lo + cur.hi) / 2, max.hi);
+    // real weekly km when known, otherwise the middle of the chosen bracket
+    const start = opts.actualK > 0 ? Math.max(5, Math.min(ceil, opts.actualK)) : Math.max(6, (cur.lo + cur.hi) / 2);
     const share = LONG_SHARE[(p.days || []).length] || 0.3;
     const longMax = LONG_MAX[p.mode === 'free' ? 'free' : p.goal] || 20;
-    const startLong = opts.longest30 > 0 ? opts.longest30 : start * share;
-    const g = p.knee ? 1.05 : GROWTH, lg = p.knee ? 1.07 : LONG_GROWTH;
-    return { start, ceil, share, longMax, startLong, g, lg };
+    const g = fragile(p) ? 1.05 : GROWTH, lg = fragile(p) ? 1.07 : LONG_GROWTH;
+    // recent sessions (km), real then planned: every new session is capped against the longest of the last 30 days
+    const track = (opts.track || []).slice();
+    if (opts.longest30 > 0) track.push({ d: opts.today, km: opts.longest30 });
+    const base0 = Math.max(3, start * share);
+    const longFor = mon => { const from = addDays(mon, -24); const r = track.filter(x => x.d >= from).map(x => x.km); return r.length ? Math.max(...r) : base0; }; // -24: still within 30 days on Sunday
+    return { start, ceil, share, longMax, g, lg, track, longFor };
   }
   // b = number of normal (progressing) weeks before this one
   const weekVolume = (vs, b) => Math.min(vs.ceil, vs.start * Math.pow(vs.g || GROWTH, b));
-  const weekLong = (vs, K, b) => Math.min(vs.longMax, vs.share * K, vs.startLong * Math.pow(vs.lg || LONG_GROWTH, b + 1));
+  const weekLong = (vs, K, cap) => Math.min(vs.longMax, vs.share * K, cap);
+  // comeback weeks: run/walk only if recent runs are short; walking breaks get rarer each week
+  const RUNWALK = [[180, 60], [300, 60], [480, 60]];
 
   // Fill one week: quality sessions are fixed, the long run follows its cap, easy runs absorb the rest.
-  function fillWeek({ mon, start, days, roles, K, longKm, quals, c, mk, longAS }) {
+  // No session goes over `cap` km.
+  function fillWeek({ mon, start, days, roles, K, longKm, cap, quals, c, mk, longAS, rw }) {
     const efPace = paceMid('ef', c);
     const kmToMin = km => km * efPace / 60;
     const slots = days.map((wd, j) => ({ d: addDays(mon, wd), r: roles[j] }));
     let qi = 0, used = 0;
     const kmOf = steps => wTD({ steps }, c).d / 1000;
+    const minEf = K < 15 ? 15 : K < 20 ? 20 : 25;
+    // finer steps on short runs, otherwise a +10 % limit could never move them
+    const tidy = m => { const q = m >= 50 ? 5 : m >= 20 ? 2 : 1; return Math.round(m / q) * q; };
+    const mins = (km, lo) => { let m = Math.max(lo, tidy(kmToMin(km))); while (m > 10 && m / kmToMin(1) > cap) m--; return m; };
+    // very small weeks: fewer runs rather than runs too short to be useful
+    const room = Math.max(2, Math.round(K / (15 / kmToMin(1))));
+    while (slots.length > room) { let k = slots.map(s => s.r).lastIndexOf('recup'); if (k < 0) k = slots.map(s => s.r).lastIndexOf('ef'); if (k < 0) k = slots.findIndex(s => s.r[0] === 'q'); if (k < 0) break; if (slots[k].r[0] === 'q') quals.splice(slots.slice(0, k).filter(s => s.r[0] === 'q').length, 1); slots.splice(k, 1); }
+    const easy = (T, s) => {
+      if (!rw) return cont(T);
+      let b = rw;
+      const mkRw = n => [{ k: 'rep', n, steps: [S_('run', 'time', b[0], 'ef'), S_('rec', 'time', b[1], 'marche')] }];
+      for (let k = RUNWALK.indexOf(rw); k > 0 && kmOf(mkRw(2)) > cap; k--) b = RUNWALK[k - 1];
+      let n = Math.max(2, Math.round(T * 60 / (b[0] + b[1]))); while (n > 2 && kmOf(mkRw(n)) > cap) n--;
+      if (s) s.notes = 'Reprise : marche pendant les récupérations, cours assez lentement pour pouvoir parler.';
+      return mkRw(n);
+    };
     for (const s of slots) {
       if (s.r === 'q' || s.r === 'q2') {
         const q = quals[qi++];
         if (!q) { s.r = 'ef'; continue; }
         s.steps = q.steps; s.type = q.type; s.notes = q.notes; used += kmOf(s.steps);
-      } else if (s.r === 'recup') { s.steps = cont(30, 'recup'); s.type = 'recup'; used += kmOf(s.steps); }
+      } else if (s.r === 'recup') { let T = 30; while (T > 10 && kmOf(cont(T, 'recup')) > cap) T -= 5; s.steps = cont(T, 'recup'); s.type = 'recup'; used += kmOf(s.steps); }
       else if (s.r === 'sl') {
-        const T = round5(Math.min(165, kmToMin(longKm)));
+        const T = Math.min(165, mins(longKm, 15));
+        s.steps = null;
         if (longAS && T >= 60) {
-          const blk = longAS, n = longAS >= 15 ? 3 : 2, rec = 3, rest = Math.max(15, T - n * blk - (n - 1) * rec - 10);
-          s.steps = [S_('run', 'time', rest * 60, 'ef'), { k: 'rep', n, steps: [S_('run', 'time', blk * 60, 'as'), S_('rec', 'time', rec * 60, 'ef')] }, S_('cd', 'time', 600, 'recup')];
-        } else s.steps = cont(T);
+          const blk = longAS, n = longAS >= 15 ? 3 : 2, rec = 3;
+          for (let rest = Math.max(15, T - n * blk - (n - 1) * rec - 10); rest >= 15 && !s.steps; rest -= 5) {
+            const st = [S_('run', 'time', rest * 60, 'ef'), { k: 'rep', n, steps: [S_('run', 'time', blk * 60, 'as'), S_('rec', 'time', rec * 60, 'ef')] }, S_('cd', 'time', 600, 'recup')];
+            if (kmOf(st) <= cap) s.steps = st;
+          }
+        }
+        if (!s.steps) s.steps = easy(T, s);
         s.type = 'sl'; used += kmOf(s.steps);
       }
     }
     const efs = slots.filter(s => s.r === 'ef');
     if (efs.length) {
-      const per = Math.max(4, Math.min(longKm * 0.8, (K - used) / efs.length));
-      efs.forEach(s => { s.steps = cont(Math.max(25, round5(kmToMin(per)))); s.type = 'ef'; });
+      const per = Math.max(0, Math.min(Math.max(longKm * 0.8, 2), (K - used) / efs.length));
+      efs.forEach(s => { s.steps = easy(mins(per, minEf), s); s.type = 'ef'; });
     }
     return slots.filter(s => s.d >= start && s.steps).map(s => mk(s.d, s.type, s.steps, s.notes));
   }
@@ -442,9 +476,20 @@ const FOULEE = (() => {
     const cap = Math.max(z === 'vma' ? 3 : 4, Math.min(10, CAP[z] * K)); // floor = smallest useful dose
     return Math.max(2, Math.min(n, Math.floor(cap / km)));
   }
-  const qVMA = (i, f, K, c, soft) => { const pool = soft ? VMA_SOFT : VMA_POOL; const q = pool[i % pool.length]; return { type: 'frac', steps: frac({ ...q, z: 'vma', n: capN(q, 'vma', scaleN(q.n, f), K, c) }) }; };
-  const qQ2 = (i, f, asOnly, K, c) => { const pool = asOnly ? Q2_POOL.filter(x => x.z === 'as') : Q2_POOL; const q = pool[i % pool.length]; return { type: 'frac', steps: frac({ ...q, n: capN(q, q.z, scaleN(q.n, f), K, c) }) }; };
-  const qTest = () => ({ type: 'test', steps: frac({ wu: 20, n: 1, by: 'time', v: 360, z: 'vma', rec: 0, cd: 10 }), notes: TEST_NOTE });
+  // Build a fast session that fits in maxKm: shorten the warm-up first, then the reps; null if nothing useful fits.
+  const LOW_Q = 15, SHORT_Q = 22;
+  function fitQ(q, z, f, K, c, maxKm) {
+    if (K < LOW_Q) return null;
+    const n0 = capN(q, z, scaleN(q.n, f), K, c);
+    for (const lo of [Math.max(Math.min(2, n0), Math.ceil(n0 * 0.7)), Math.min(2, n0)])
+      for (const [wu, cd] of [[20, 10], [15, 10], [15, 5]])
+        for (let n = n0; n >= lo; n--) { const steps = frac({ ...q, z, n, wu, cd }); if (wTD({ steps }, c).d / 1000 <= maxKm) return { type: 'frac', steps }; }
+    return null;
+  }
+  const qMax = (cap, K) => Math.min(cap, 0.45 * K);
+  const qVMA = (i, f, K, c, soft, cap) => { const low = K < SHORT_Q, pool = low ? VMA_LOW : soft ? VMA_SOFT : VMA_POOL; return fitQ(pool[i % pool.length], 'vma', f, K, c, qMax(cap, K)) || fitQ(VMA_LOW[0], 'vma', f, K, c, qMax(cap, K)); };
+  const qQ2 = (i, f, asOnly, K, c, cap) => { const pool = K < SHORT_Q ? Q2_LOW : asOnly ? Q2_POOL.filter(x => x.z === 'as') : Q2_POOL; const q = pool[i % pool.length]; return fitQ(q, q.z, f, K, c, qMax(cap, K)) || fitQ(Q2_LOW[0], 'seuil', f, K, c, qMax(cap, K)); };
+  const qTest = (K, c, cap) => { const steps = frac({ wu: 20, n: 1, by: 'time', v: 360, z: 'vma', rec: 0, cd: 10 }); return K >= LOW_Q && wTD({ steps }, c).d / 1000 <= cap ? { type: 'test', steps, notes: TEST_NOTE } : null; };
   const scaleN = (n, f) => n <= 1 ? 1 : Math.max(2, Math.round(n * Math.min(1, f)));
 
   function genPlan(p, today, opts = {}) {
@@ -463,7 +508,9 @@ const FOULEE = (() => {
     if (weeks > 16) { firstMon = addDays(raceMon, -105); weeks = 16; }
     const roles = ROLES[days.length];
     const c = { vma: p.vma, goal: p.goal };
-    const vs = volumeSetup(p, opts);
+    const vs = volumeSetup(p, { ...opts, today });
+    const base = p.reprise ? Math.min(4, Math.max(0, weeks - 4)) : 0;
+    const shortRuns = opts.longest30 > 0 ? opts.longest30 < 4.5 : vs.start < 10;
     const longGoal = p.goal === 'semi' || p.goal === 'marathon';
     const out = [], targets = {};
     const mk = (date, type, steps, notes) => ({ id: uid('w'), date, type, steps, auto: true, ...(notes ? { notes } : {}) });
@@ -472,7 +519,9 @@ const FOULEE = (() => {
       const mon = addDays(firstMon, i * 7), left = weeks - 1 - i;
       if (left === 0) {
         const pre = days.map(wd => addDays(mon, wd)).filter(d => d >= start && d < addDays(p.raceDate, -1));
-        pre.forEach((d, j) => out.push(j === 0 ? mk(d, 'frac', frac({ wu: 20, n: 5, by: 'time', v: 60, z: 'as', rec: 60, cd: 10 })) : mk(d, 'ef', cont(25))));
+        const ref = vs.longFor(mon), cap = 1.1 * ref, sharp = frac({ wu: 20, n: 5, by: 'time', v: 60, z: 'as', rec: 60, cd: 10 });
+        let easyT = 25; while (easyT > 10 && wTD({ steps: cont(easyT) }, c).d / 1000 > cap) easyT--;
+        pre.forEach((d, j) => out.push(j === 0 && wTD({ steps: sharp }, c).d / 1000 <= cap ? mk(d, 'frac', sharp) : mk(d, 'ef', cont(easyT))));
         out.push(mk(p.raceDate, 'course', [S_('run', 'dist', Math.round(g.km * 1000), 'as')]));
         continue;
       }
@@ -480,20 +529,26 @@ const FOULEE = (() => {
       const baseK = weekVolume(vs, b);
       const K = taper ? TAPER * peakK : deload ? DELOAD * baseK : baseK;
       if (!taper && !deload) peakK = Math.max(peakK, K);
-      const longKm = (taper || deload ? 0.8 : 1) * weekLong(vs, baseK, b);
+      const ref = vs.longFor(mon), cap = 1.1 * ref;
+      const longKm = (taper || deload ? 0.8 : 1) * weekLong(vs, baseK, vs.lg * ref);
       const f = taper || deload ? 0.75 : Math.min(1, 0.8 + 0.2 * b / 6);
       const late = left <= Math.max(2, Math.floor(weeks / 3));
       const quals = [];
       const oneQ = !roles.includes('q2') || K < LOW_K;
       roles.forEach(r => {
-        if (r === 'q') quals.push(oneQ && (late || i % 2 === 1) ? qQ2(qi++, f, late, K, c) : qVMA(vi++, f, K, c, p.knee));
-        else if (r === 'q2' && !oneQ) quals.push(qQ2(qi++, f, late, K, c));
+        if (i < base) { if (r === 'q' || r === 'q2') quals.push(null); return; }
+        if (r === 'q') quals.push(oneQ && (late || i % 2 === 1) ? qQ2(qi++, f, late, K, c, cap) : qVMA(vi++, f, K, c, fragile(p), cap));
+        else if (r === 'q2') quals.push(oneQ ? null : qQ2(qi++, f, late, K, c, cap));
       });
       targets[mon] = Math.round(K);
-      out.push(...fillWeek({ mon, start, days, roles, K, longKm, quals, c, mk, longAS: longGoal && late && !taper ? (p.goal === 'marathon' ? 15 : 10) : 0 }));
+      const wk = fillWeek({ mon, start, days, roles, K, longKm, cap, quals, c, mk, longAS: longGoal && late && !taper ? (p.goal === 'marathon' ? 15 : 10) : 0, rw: i < base && shortRuns ? RUNWALK[i] : null });
+      wk.forEach(w => vs.track.push({ d: w.date, km: wTD(w, c).d / 1000 }));
+      const sum = wk.reduce((a, w) => a + wTD(w, c).d / 1000, 0);
+      if (mon >= start && (sum < 0.85 * K || sum > 1.2 * K)) targets[mon] = Math.round(sum);
+      out.push(...wk);
       if (!taper && !deload) b++;
     }
-    return { workouts: out, weeks, firstMon, targets };
+    return { workouts: out, weeks, firstMon, targets, startK: vs.start, base };
   }
 
   function genFree(p, today, firstMon, fromWeek, nWeeks, opts = {}) {
@@ -502,7 +557,9 @@ const FOULEE = (() => {
     if (bracket(p.volMax).hi < bracket(p.vol).hi) return { error: 'Le volume maximum doit être au moins égal à ton volume actuel.' };
     const roles = ROLES[days.length];
     const c = { vma: p.vma, goal: '10k' };
-    const vs = volumeSetup({ ...p, mode: 'free' }, opts);
+    const vs = volumeSetup({ ...p, mode: 'free' }, { ...opts, today });
+    const base = p.reprise ? 4 : 0;
+    const shortRuns = opts.longest30 > 0 ? opts.longest30 < 4.5 : vs.start < 10;
     const start = addDays(today, 1);
     const out = [], targets = {};
     const mk = (date, type, steps, notes) => ({ id: uid('w'), date, type, steps, auto: true, ...(notes ? { notes } : {}) });
@@ -511,22 +568,28 @@ const FOULEE = (() => {
       const pos = i % 4, deload = pos === 3, b = i - Math.floor(i / 4);
       const baseK = weekVolume(vs, b);
       const K = deload ? DELOAD * baseK : baseK;
-      const longKm = (deload ? 0.8 : 1) * weekLong(vs, baseK, b);
+      const ref = vs.longFor(mon), cap = 1.1 * ref;
+      const longKm = (deload ? 0.8 : 1) * weekLong(vs, baseK, vs.lg * ref);
       const f = deload ? 0.75 : Math.min(1, 0.8 + 0.2 * b / 6);
       const quals = [];
       let tested = false;
       roles.forEach(r => {
         if (r !== 'q' && r !== 'q2') return;
-        if (i % 8 === 7 && !tested) { tested = true; quals.push(qTest()); return; }
+        if (i < base) { quals.push(null); return; }
+        if (i % 8 === 7 && !tested) { tested = true; quals.push(qTest(K, c, cap)); return; }
         const oneQ = !roles.includes('q2') || K < LOW_K;
-        if (r === 'q2' && oneQ) return;
+        if (r === 'q2' && oneQ) { quals.push(null); return; }
         const useQ2 = r === 'q2' || (oneQ && i % 2 === 1);
-        quals.push(useQ2 ? qQ2(i, f, false, K, c) : qVMA(i, f, K, c, p.knee));
+        quals.push(useQ2 ? qQ2(i, f, false, K, c, cap) : qVMA(i, f, K, c, fragile(p), cap));
       });
       targets[mon] = Math.round(K);
-      out.push(...fillWeek({ mon, start, days, roles, K, longKm, quals, c, mk }));
+      const wk = fillWeek({ mon, start, days, roles, K, longKm, cap, quals, c, mk, rw: i < base && shortRuns ? RUNWALK[i] : null });
+      wk.forEach(w => vs.track.push({ d: w.date, km: wTD(w, c).d / 1000 }));
+      const sum = wk.reduce((a, w) => a + wTD(w, c).d / 1000, 0);
+      if (mon >= start && (sum < 0.85 * K || sum > 1.2 * K)) targets[mon] = Math.round(sum);
+      out.push(...wk);
     }
-    return { workouts: out, targets };
+    return { workouts: out, targets, startK: vs.start, base };
   }
 
   // share of running time spent at threshold or faster
@@ -567,7 +630,7 @@ const FOULEE = (() => {
     const out = [];
     const conv = st => {
       const s = {
-        name: STEPNAME[st.k] || `${zoneLabel(st.z, c.goal)} ${st.by === 'dist' ? fmtDist(st.v) : fmtDur(st.v)}`,
+        name: (st.z === 'marche' ? 'Marche' : STEPNAME[st.k]) || `${zoneLabel(st.z, c.goal)} ${st.by === 'dist' ? fmtDist(st.v) : fmtDur(st.v)}`,
         durType: st.by === 'time' ? 0 : 1,
         durVal: st.by === 'time' ? Math.round(st.v * 1000) : Math.round(st.v * 100),
         intensity: INTENSITY[st.k], tgtType: 2, tgtVal: 0, low: 0xFFFFFFFF, high: 0xFFFFFFFF,
@@ -664,7 +727,7 @@ const TYPES = {
   test: { label: 'Test de VMA', short: 'Test VMA' },
   course: { label: 'Course objectif', short: 'Jour J' },
 };
-const ZH = { recup: 28, ef: 44, as: 70, seuil: 80, vma: 100 };
+const ZH = { marche: 14, recup: 28, ef: 44, as: 70, seuil: 80, vma: 100 };
 const zc = z => `var(--z-${z})`;
 const hms = s => { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), ss = s % 60; return h ? `${h}:${F.pad(m)}:${F.pad(ss)}` : `${m}:${F.pad(ss)}`; };
 const parseDur = s => { const p = String(s || '').trim().split(':').map(x => Number(x.replace(',', '.'))); if (!p.length || p.some(x => isNaN(x))) return null; let t = 0; for (const x of p) t = t * 60 + x; if (p.length === 1) t *= 60; return t > 0 ? Math.round(t) : null; };
@@ -816,6 +879,8 @@ function viewPlan() {
       <div class="sub"><span>${esc(fmtDay(p.raceDate, { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }))}</span><span class="num">VMA ${F.fmtKm(Number(p.vma))} km/h</span><span class="num">${esc(F.zoneLabel('as', p.goal))} ${F.fmtPace(F.paceMid('as', ctx()))}/km</span></div>
       <div class="sub" style="gap:4px 14px"><button class="btn ghost" data-act="race" style="padding-left:0">Modifier l’objectif</button><button class="btn ghost" data-act="free" style="padding-left:0">${j === null ? 'Passer en mode entretien' : 'Arrêter et passer en entretien'}</button></div>
     </section>`;
+  const dr = drift();
+  if (dr) html += `<section class="status lv-warn"><p class="eyebrow">Plan à recaler</p><p>${esc(dr)}</p><div class="row"><button class="btn primary" data-act="recalc">Recalculer le plan</button><button class="btn" data-act="keep">Garder ce plan</button></div></section>`;
   if (next) {
     const e = est(next);
     html += `<section class="hero">
@@ -825,6 +890,7 @@ function viewPlan() {
         <div class="spread"><span class="meta num">${esc(TYPES[next.type]?.label || '')} · ${e.label}</span><button class="btn" data-open="${next.id}">Voir la séance</button></div>
       </section>`;
   }
+  html += renfoCard();
   const curMon = F.mondayOf(TODAY);
   const byWeek = new Map();
   ws.forEach(w => { const m = F.mondayOf(w.date); if (!byWeek.has(m)) byWeek.set(m, []); byWeek.get(m).push(w); });
@@ -921,7 +987,7 @@ function viewJournal() {
     const w = (S.plan?.workouts || []).find(x => x.id === r.wid);
     const pace = r.dist && r.dur ? F.fmtPace(r.dur / r.dist) : '–';
     return `<button class="run" data-run="${r.id}">
-      <div class="spread"><b>${esc(fmtDay(r.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b>${r.rpe ? `<span class="pill">Ressenti ${esc(r.rpe)}/10</span>` : r.src === 'icu' ? '<span class="pill warn">Effort à noter</span>' : ''}${S.profile?.knee && r.knee != null ? `<span class="pill ${r.knee >= KNEE_HI ? 'warn' : ''}">Genou ${r.knee}/10</span>` : ''}</div>
+      <div class="spread"><b>${esc(fmtDay(r.date, { weekday: 'long', day: 'numeric', month: 'long' }))}</b>${r.rpe ? `<span class="pill">Ressenti ${esc(r.rpe)}/10</span>` : r.src === 'icu' ? '<span class="pill warn">Effort à noter</span>' : ''}${sitesOn().filter(k => r[k] != null).map(k => `<span class="pill ${r[k] >= SITES[k].hi ? 'warn' : ''}">${SITES[k].lab} ${r[k]}/10</span>`).join('')}</div>
       ${w ? `<span class="muted small">Prévu : ${esc(F.notation(w, ctx()))}</span>` : `<span class="muted small">Sortie libre</span>`}
       <div class="metrics"><div><b>${r.dist ? F.fmtKm(Number(r.dist), 2) : '–'}</b><span>km</span></div><div><b>${r.dur ? hms(r.dur) : '–'}</b><span>durée</span></div><div><b>${pace}</b><span>/km</span></div><div><b>${r.hr || '–'}</b><span>FC moy</span></div></div>
       ${(() => { const j = judge(r); return j.length ? `<div class="row" style="gap:6px">${j.join('')}</div>` : ''; })()}
@@ -976,7 +1042,7 @@ function bindView(v) {
     const mon = b.dataset.exportWeek, sun = F.addDays(mon, 6);
     exportGarmin(workouts().filter(w => w.date >= mon && w.date <= sun && w.date >= TODAY && !isDone(w)), `semaine-${mon}`);
   });
-  $$('[data-act]', v).forEach(b => b.onclick = () => ({ setup: () => sheetSetup(), race: () => sheetSetup('race'), free: () => sheetSetup('free'), 'add-w': () => sheetEdit(null), 'add-run': () => sheetRun(null), 'add-route': () => sheetRoute(null), backup: sheetSettings, well: sheetWell, 'add-other': () => sheetOther(null), import: () => icuImport(true) })[b.dataset.act]());
+  $$('[data-act]', v).forEach(b => b.onclick = () => ({ setup: () => sheetSetup(), race: () => sheetSetup('race'), free: () => sheetSetup('free'), 'add-w': () => sheetEdit(null), 'add-run': () => sheetRun(null), 'add-route': () => sheetRoute(null), backup: sheetSettings, well: sheetWell, 'add-other': () => sheetOther(null), import: () => icuImport(true), renfo: sheetRenfo, recalc: () => sheetSetup(isFree() ? 'free' : 'race', true), keep: async () => { await Store.saveProfile({ ...S.profile, driftOff: TODAY }); schedule(); } })[b.dataset.act]());
 }
 $$('.tab').forEach(b => b.onclick = () => { S.tab = b.dataset.tab; render(); window.scrollTo(0, 0); });
 
@@ -1019,23 +1085,109 @@ function adaptFor(w) {
   return { o, moveTo, text: `${sportLabel(o.sport)} ${when} : ${F.fmtDurRound(Number(o.dur) || 0)}${o.rpe ? `, effort ${o.rpe}/10` : ''}. ${sportKind(o.sport) === 'strength' ? 'La fatigue d’une séance de renforcement peut durer plusieurs jours et peser sur une séance intense.' : 'Tes jambes ont déjà travaillé dur : la qualité de cette séance risque d’en pâtir.'}` };
 }
 
-// Knee pain monitoring (inspired by Silbernagel's pain-monitoring model): pain up to ~3/10 is tolerated,
-// 3-4 -> suggest easing the next hard session, >= 5 -> the next hard session is eased automatically.
-const KNEE_MID = 3, KNEE_HI = 5;
-const lastKnee = () => (S.runs || []).filter(r => r.knee != null && r.date >= F.addDays(TODAY, -3) && r.date <= TODAY).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
-function kneeAdapt(w) {
-  if (!S.profile?.knee || !['frac', 'test', 'sl'].includes(w.type) || isDone(w) || w.date < TODAY || w.date > F.addDays(TODAY, 3)) return null;
-  const r = lastKnee(); if (!r || r.knee < KNEE_MID || r.date >= w.date) return null;
-  return { r, text: `Douleur au genou de ${r.knee}/10 lors de ta sortie ${r.date === TODAY ? 'd’aujourd’hui' : 'du ' + fmtDay(r.date, { weekday: 'long' })}. Tant que le genou réagit, garde des footings faciles et plats : la vitesse et les descentes chargent le plus le tendon.` };
+// Pain monitoring. Knee (tendon): inspired by Silbernagel's model, up to ~3/10 is tolerated, >= 5 eases the next hard session.
+// Shins: possible bone stress, so lower thresholds, and any next run is eased, not only the hard ones.
+const SITES = {
+  knee: { lab: 'Genou', of: 'au genou', mid: 3, hi: 5, types: ['frac', 'test', 'sl'],
+    tip: 'Tant que le genou réagit, garde des footings faciles et plats : la vitesse et les descentes chargent le plus le tendon.',
+    tail: v => v >= 7 ? ' Douleur forte : repos conseillé, et avis d’un kiné si elle dure.' : '' },
+  shin: { lab: 'Tibias', of: 'aux tibias', mid: 2, hi: 4, types: ['frac', 'test', 'sl', 'ef'],
+    tip: 'L’os du tibia a besoin de temps : raccourcis, ralentis, et saute la séance si la douleur est là dès le départ.',
+    tail: v => v >= 6 ? ' Arrête la course quelques jours et consulte, surtout si la douleur tient en un point précis, au repos ou la nuit : une fracture de fatigue est possible.' : '' },
+};
+const sitesOn = () => Object.keys(SITES).filter(k => S.profile?.[k]);
+const lastPain = k => (S.runs || []).filter(r => r[k] != null && r.date >= F.addDays(TODAY, -3) && r.date <= TODAY).sort((a, b) => b.date.localeCompare(a.date))[0] || null;
+const easedMin = w => Math.max(15, Math.min(40, Math.round(est(w).t / 60 / 2 / 5) * 5));
+function painAdapt(w) {
+  if (isDone(w) || w.date < TODAY || w.date > F.addDays(TODAY, 3) || /douleur/.test(w.notes || '')) return null;
+  let best = null;
+  for (const k of sitesOn()) {
+    const T = SITES[k], r = lastPain(k);
+    if (!r || r[k] < T.mid || r.date >= w.date || !T.types.includes(w.type) || (w.type === 'ef' && r[k] < T.hi)) continue;
+    if (!best || r[k] / T.hi > best.v / SITES[best.k].hi) best = { k, r, v: r[k] };
+  }
+  if (!best) return null;
+  const T = SITES[best.k];
+  return { ...best, lab: T.lab, note: `Allégée : douleur ${T.of} ${best.v}/10.`, text: `Douleur ${T.of} de ${best.v}/10 lors de ta sortie ${best.r.date === TODAY ? 'd’aujourd’hui' : 'du ' + fmtDay(best.r.date, { weekday: 'long' })}. ${T.tip}${T.tail(best.v)}` };
 }
-async function kneeLighten(run) {
-  if (!S.profile?.knee || !(run.knee >= KNEE_HI)) return '';
-  const next = workouts().filter(w => w.date > run.date && w.date <= F.addDays(run.date, 4) && ['frac', 'test', 'sl'].includes(w.type) && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
-  const tail = run.knee >= 7 ? ' Douleur forte : repos conseillé, et avis d’un kiné si elle dure.' : '';
-  if (!next) return `Sortie enregistrée. Genou ${run.knee}/10 : reste sur du facile.${tail}`;
-  const min = Math.max(25, Math.min(40, Math.round(est(next).t / 60 / 2 / 5) * 5));
-  const ok = await saveWorkout({ ...next, type: 'ef', steps: F.cont(min), notes: `Allégée : douleur au genou ${run.knee}/10 le ${fmtDay(run.date, { day: 'numeric', month: 'short' })}.` });
-  return ok ? `Genou ${run.knee}/10 : séance de ${fmtDay(next.date, { weekday: 'long' })} remplacée par ${min}' faciles.${tail}` : 'Sortie enregistrée';
+async function painLighten(run) {
+  const hit = sitesOn().filter(k => run[k] >= SITES[k].hi).sort((a, b) => run[b] / SITES[b].hi - run[a] / SITES[a].hi)[0];
+  if (!hit) return '';
+  const T = SITES[hit], v = run[hit], tail = T.tail(v);
+  const next = workouts().filter(w => w.date > run.date && w.date <= F.addDays(run.date, 4) && T.types.includes(w.type) && !isDone(w)).sort((a, b) => a.date.localeCompare(b.date))[0];
+  if (!next) return `Sortie enregistrée. ${T.lab} ${v}/10 : reste sur du facile.${tail}`;
+  const min = easedMin(next);
+  const ok = await saveWorkout({ ...next, type: 'ef', steps: F.cont(min), notes: `Allégée : douleur ${T.of} ${v}/10 le ${fmtDay(run.date, { day: 'numeric', month: 'short' })}` });
+  return ok ? `${T.lab} ${v}/10 : séance de ${fmtDay(next.date, { weekday: 'long' })} remplacée par ${min}' faciles.${tail}` : 'Sortie enregistrée';
+}
+
+/* ---------- real training load, comeback detection ---------- */
+function realLoad() {
+  const all = S.runs.filter(r => r.date <= TODAY && Number(r.dist) > 0);
+  const rs = all.filter(r => r.date >= F.addDays(TODAY, -27));
+  const km = rs.reduce((t, r) => t + Number(r.dist), 0);
+  const last = all.reduce((m, r) => r.date > m ? r.date : m, ''), first = rs.reduce((m, r) => r.date < m ? r.date : m, TODAY);
+  const weeks = Math.max(1, (F.daysBetween(first, TODAY) + 1) / 7);
+  return { any: all.length > 0, n: rs.length, perWeek: rs.length ? km / weeks : 0, gap: last ? F.daysBetween(last, TODAY) : null, long: longest30() };
+}
+// back after 3 weeks off, or still very short runs
+const isComeback = R => R.any && (R.n === 0 || R.gap >= 21 || (R.perWeek < 15 && R.long < 5));
+// options given to the generator: what was really run, when it is known
+function genOpts(useReal = true) {
+  const R = realLoad();
+  if (!useReal || !R.any) return { longest30: R.long };
+  return { longest30: R.long, actualK: R.n >= 2 ? R.perWeek : halfVol() };
+}
+// almost no run in 4 weeks: restart from half the usual volume (a cautious choice, not a study result)
+const halfVol = vol => { const b = F.bracket(vol || S.profile?.vol); return Math.max(6, (b.lo + b.hi) / 4); };
+const kmTxt = x => F.fmtKm(x, x < 10 ? 1 : 0);
+// does the plan still match what is really run?
+function drift() {
+  if (!S.profile || !S.plan || !workouts().some(w => w.date > TODAY && fromPlan(w) && w.type !== 'course')) return null;
+  if (S.profile.driftOff && F.daysBetween(S.profile.driftOff, TODAY) < 7) return null;
+  const R = realLoad();
+  if (R.any) {
+    const made = S.plan.made || '', fresh = made && F.daysBetween(made, TODAY) < 10;
+    if (R.gap >= 14 && !fresh) return `Ta dernière sortie remonte à ${R.gap} jours. Repars plus court : le plan peut se recaler sur ta reprise.`;
+    const from = F.addDays(TODAY, -14), past = workouts().filter(w => w.date >= from && w.date > made && w.date < TODAY && w.type !== 'course');
+    const planned = past.reduce((t, w) => t + est(w).km, 0), done = S.runs.filter(r => r.date >= from && r.date > made && r.date < TODAY).reduce((t, r) => t + (Number(r.dist) || 0), 0);
+    if (past.length >= 3 && planned >= 8 && done < 0.6 * planned) return `Ces 14 derniers jours, tu as couru ${kmTxt(done)} km sur ${kmTxt(planned)} prévus. La suite du plan est calculée comme si tout avait été fait.`;
+    const over = R.long ? workouts().find(w => w.date >= TODAY && w.date <= F.addDays(TODAY, 7) && !isDone(w) && w.type !== 'course' && est(w).km > R.long * 1.15) : null;
+    if (over) return `La séance de ${fmtDay(over.date, { weekday: 'long' })} (${kmTxt(est(over).km)} km) dépasse de plus de 10 % ta plus longue sortie des 30 derniers jours (${kmTxt(R.long)} km).`;
+  }
+  if (S.plan.gen !== 2) return 'Ce plan date d’avant les nouvelles règles : plafond pour chaque séance, reprise en douceur, départ de tes vraies sorties. Recalcule-le pour en profiter.';
+  return null;
+}
+
+/* ---------- hip & core strength ---------- */
+const RENFO_MIN = 22;
+const renfoWeek = () => (S.others || []).filter(o => sportKind(o.sport) === 'strength' && o.date >= F.mondayOf(TODAY) && o.date <= F.addDays(F.mondayOf(TODAY), 6)).length;
+const RENFO = [
+  ['Pont fessier', '12 fois', 'Allongé sur le dos, monte le bassin en serrant les fessiers. Plus dur : une jambe à la fois.'],
+  ['Planche', '30 secondes', 'Sur les avant-bras, corps aligné. Plus facile : sur les genoux.'],
+  ['Planche sur le côté', '20 secondes par côté', 'Bassin haut. Plus facile : genoux pliés au sol.'],
+  ['Fente arrière', '8 par jambe', 'Descends lentement, genou dans l’axe du pied. Si ça tire au-dessus de la rotule, descends moins bas.'],
+  ['Pas de côté avec élastique', '10 pas de chaque côté', 'Élastique autour des chevilles ou des genoux, bassin stable. Sans élastique : lever de jambe allongé sur le côté.'],
+  ['Bras et jambe opposés', '8 par côté', 'À quatre pattes, tends un bras et la jambe opposée sans creuser le dos.'],
+  ['Équilibre sur une jambe', '8 par jambe', 'Petite flexion lente, genou dans l’axe, bassin horizontal.'],
+  ['Gainage dos au sol', '8 par côté', 'Sur le dos, bas du dos plaqué, éloigne un bras et la jambe opposée.'],
+];
+function renfoCard() {
+  if (S.profile?.renfo === false) return '';
+  const n = renfoWeek(), efs = workouts().filter(w => ['ef', 'recup'].includes(w.type) && w.date >= TODAY && w.date <= F.addDays(F.mondayOf(TODAY), 6) && !isDone(w)).map(w => w.date === TODAY ? 'aujourd’hui' : fmtDay(w.date, { weekday: 'long' }));
+  const when = n >= 2 ? 'Objectif de la semaine atteint.' : efs.length ? `Idéal juste avant ton footing facile : ${efs.slice(0, 2).join(' ou ')}.` : 'Idéal juste avant un footing facile, pas la veille d’une séance rapide.';
+  return `<section class="card col" style="gap:8px"><div class="spread"><h3>Renfo hanches et gainage</h3><span class="pill ${n >= 2 ? 'ok' : ''} num">${Math.min(n, 2)}/2 cette semaine</span></div><p class="small muted">${esc(when)} Environ ${RENFO_MIN} minutes.</p><div class="row"><button class="btn" data-act="renfo">Voir la séance</button></div></section>`;
+}
+function sheetRenfo() {
+  openSheet('Renfo hanches et gainage', `
+    <p class="small">2 fois par semaine. Échauffe-toi 3 à 5 minutes (marche rapide, montées de genoux), puis fais <b>2 tours</b> des 8 exercices, avec 30 secondes de pause si besoin. Garde un mouvement propre : arrête la série quand il se dégrade.</p>
+    <div class="steps">${RENFO.map(([n, d, t]) => `<div class="step" style="--zc:var(--accent)"><i></i><div class="what"><b>${esc(n)}</b><small>${esc(t)}</small></div><div class="pace num" style="white-space:normal;text-align:right;max-width:104px">${esc(d)}</div></div>`).join('')}</div>
+    <p class="small muted">Une douleur vive au genou ou au tibia : saute l’exercice. Dans l’essai qui a montré moins de blessures, les coureurs étaient guidés par des kinés ; seul, l’effet est moins certain. Les exercices ci-dessus sont des classiques choisis dans le même esprit. <a href="https://ukkinstituutti.fi/?p=42538" target="_blank" rel="noopener">Programme d’origine (gratuit)</a></p>
+    <button class="btn primary block" id="rn-ok">C’est fait aujourd’hui</button>
+    <button class="btn ghost block" id="rn-off">Ne plus me proposer le renfo</button>`, el => {
+    $('#rn-ok', el).onclick = async () => { if (await Store.saveOther({ id: F.uid('o'), date: TODAY, sport: 'Workout', name: 'Hanches et gainage', dur: RENFO_MIN * 60, rpe: 4, src: 'manual', renfo: true })) { closeSheet(); toast('Renfo enregistré'); schedule(); } };
+    twoStep($('#rn-off', el), 'Confirmer : ne plus proposer', async () => { if (await Store.saveProfile({ ...S.profile, renfo: false })) { closeSheet(); toast('Masqué. Tu peux le réactiver dans Modifier.'); schedule(); } });
+  });
 }
 
 /* ---------- import from Intervals.icu (activities synced from Garmin) ---------- */
@@ -1063,7 +1215,8 @@ async function icuImport(loud) {
       runs.push({ id: 'icu-' + a.id, icuId: a.id, date, dist, dur, hr, dplus: Math.round(Number(a.total_elevation_gain) || 0), rpe, wid: planned?.id || null, notes: '', src: 'icu' });
       nRun++;
     } else {
-      const o = others.find(x => x.icuId === a.id);
+      const o = others.find(x => x.icuId === a.id) || (sportKind(a.type) === 'strength' ? others.find(x => x.renfo && !x.icuId && x.date === date) : null);
+      if (o && !o.icuId) o.icuId = a.id;
       if (o) { Object.assign(o, { dur, hr, rpe: o.rpe || rpe }); continue; }
       others.push({ id: 'icu-' + a.id, icuId: a.id, date, sport: a.type || 'Other', name: a.name || '', dur, hr, rpe, dist: Number(a.distance) || 0, src: 'icu' });
       nOther++;
@@ -1176,12 +1329,15 @@ function signals(A) {
     const runL = A.week - A.other7.load, share = A.week ? A.other7.load / A.week : 0;
     out.push({ lv: 'ok', name: 'Autres sports (7 jours)', val: F.fmtDurRound(A.other7.dur), text: `${A.other7.n} activité${A.other7.n > 1 ? 's' : ''}, soit ${Math.round(share * 100)} % de ta charge de la semaine. Elles comptent dans ta fatigue, pas dans tes kilomètres de course.${A.other7.unrated ? ` ${A.other7.unrated} sans effort noté : un effort par défaut est utilisé, ajuste-le dans le Journal.` : ''}` });
   }
-  if (S.profile?.knee) {
-    const kr = (S.runs || []).filter(r => r.knee != null && r.date >= F.addDays(TODAY, -13)).sort((a, b) => a.date.localeCompare(b.date));
+  for (const k of sitesOn()) {
+    const T = SITES[k], name = `Douleur ${T.of}`;
+    const kr = (S.runs || []).filter(r => r[k] != null && r.date >= F.addDays(TODAY, -13)).sort((a, b) => a.date.localeCompare(b.date));
     if (kr.length) {
-      const lastK = kr[kr.length - 1].knee, maxK = Math.max(...kr.map(r => r.knee));
-      out.push({ lv: lastK >= KNEE_HI ? 'alert' : lastK >= KNEE_MID ? 'warn' : 'ok', name: 'Douleur au genou', val: `${lastK}/10`, text: `Dernière note ${lastK}/10, maximum ${maxK}/10 sur 14 jours (${kr.length} sortie${kr.length > 1 ? 's' : ''} notée${kr.length > 1 ? 's' : ''}). Jusqu’à 3/10, une gêne qui disparaît le lendemain matin est généralement tolérée ; au-delà, allège, et si la douleur s’installe d’une semaine à l’autre, vois un kiné.` });
-    } else out.push({ lv: 'none', name: 'Douleur au genou', val: '–', text: 'Note ta douleur au genou en saisissant chaque sortie (0 si rien).' });
+      const v = kr[kr.length - 1][k], mx = Math.max(...kr.map(r => r[k]));
+      out.push({ lv: v >= T.hi ? 'alert' : v >= T.mid ? 'warn' : 'ok', name, val: `${v}/10`, text: `Dernière note ${v}/10, maximum ${mx}/10 sur 14 jours (${kr.length} sortie${kr.length > 1 ? 's' : ''} notée${kr.length > 1 ? 's' : ''}). ` + (k === 'knee'
+        ? 'Jusqu’à 3/10, une gêne qui disparaît le lendemain matin est généralement tolérée ; au-delà, allège, et si la douleur s’installe d’une semaine à l’autre, vois un kiné.'
+        : 'Au tibia, vise presque zéro : dès 2/10, raccourcis. Une douleur en un point précis, au repos ou la nuit doit te faire arrêter la course et consulter.') });
+    } else out.push({ lv: 'none', name, val: '–', text: 'Note cette douleur en saisissant chaque sortie (0 si rien).' });
   }
   const nextQ = workouts().find(w => w.date >= TODAY && w.date <= F.addDays(TODAY, 1) && adaptFor(w));
   if (nextQ) { const ad = adaptFor(nextQ); out.unshift({ lv: 'warn', name: `Séance ${nextQ.date === TODAY ? 'du jour' : 'de demain'} à adapter`, val: '', text: ad.text + ' Ouvre-la dans le Plan pour la décaler ou l’alléger en un tap.' }); }
@@ -1224,7 +1380,7 @@ function viewForme() {
       <div class="col" style="gap:10px;margin-top:12px">
       <p class="small">Ce sont des repères pour décider, pas un diagnostic. Aucun indicateur ne prédit une blessure de façon fiable ; leur intérêt est de repérer tôt les écarts par rapport à tes habitudes.</p>
       <ul class="src col" style="gap:8px;padding-left:18px;margin:0">
-        <li><b>Pic de distance</b> : étude sur 5 205 coureurs suivis 18 mois. Une sortie dépassant de plus de 10 % la plus longue des 30 jours précédents augmentait le risque de blessure ; les hausses hebdomadaires globales, elles, n’y étaient pas clairement liées. <a href="https://blogs.bmj.com/bjsm/?p=11751" target="_blank" rel="noopener">Frandsen et al., BJSM 2025</a></li>
+        <li><b>Pic de distance</b> : étude sur 5 205 coureurs suivis 18 mois. Une sortie dépassant de plus de 10 % la plus longue des 30 jours précédents augmentait le risque de blessure ; les hausses hebdomadaires globales, elles, n’y étaient pas clairement liées. Foulée applique ce plafond à toutes les séances du plan, fractionné compris. <a href="https://blogs.bmj.com/bjsm/?p=11751" target="_blank" rel="noopener">Frandsen et al., BJSM 2025</a></li>
         <li><b>Progression du kilométrage</b> : chez 874 débutants, plus de 30 % de hausse en deux semaines était associé à davantage de blessures liées à la distance (résultat exploratoire). La « règle des 10 % » seule n’a pas réduit les blessures dans un essai randomisé. <a href="https://vbn.aau.dk/da/publications/excessive-progression-in-weekly-running-distance-and-risk-of-runn" target="_blank" rel="noopener">Nielsen et al., JOSPT 2014</a> · <a href="https://research.rug.nl/en/publications/no-effect-of-a-graded-training-program-on-the-number-of-running-r/" target="_blank" rel="noopener">Buist et al., AJSM 2008</a></li>
         <li><b>Charge, monotonie</b> : méthode de l’effort ressenti de séance × durée, et monotonie = moyenne ÷ écart-type de la charge quotidienne. <a href="https://sponet.de/sponet/Record/4001707" target="_blank" rel="noopener">Foster, MSSE 1998</a></li>
         <li><b>Condition / fatigue</b> : inspiré du modèle forme-fatigue de Banister. Utile comme repère, mais le modèle reste simplificateur. <a href="https://rgu-repository.worktribe.com/OutputFile/1871154" target="_blank" rel="noopener">Swinton et al., 2021</a></li>
@@ -1233,6 +1389,9 @@ function viewForme() {
         <li><b>Pas de ratio aigu/chronique</b> : très répandu, mais critiqué pour des artefacts statistiques et un faible pouvoir prédictif, et sans lien clair avec les blessures chez les coureurs. <a href="https://opus.lib.uts.edu.au/handle/10453/145169" target="_blank" rel="noopener">Impellizzeri et al., Sports Med 2020</a></li>
         <li><b>Organisation des séances</b> : la grande majorité du temps en endurance facile et au plus deux séances intenses par semaine, comme chez la plupart des coureurs d’endurance performants. <a href="https://www.frontiersin.org/articles/10.3389/fphys.2015.00295/full" target="_blank" rel="noopener">Stöggl & Sperlich, 2015</a> · <a href="https://link.springer.com/content/pdf/10.1007/s40279-024-02034-z.pdf" target="_blank" rel="noopener">Oliveira et al., Sports Med 2024</a></li>
         <li><b>Dose de qualité</b> : la partie rapide d’une séance est plafonnée par rapport au kilométrage de la semaine : 8 % en VMA (10 km au plus), 10 % au seuil, 12 % à allure course. Sous 30 km par semaine, une seule séance de qualité, car l’échauffement et le retour au calme pèsent déjà lourd. C’est un repère d’entraîneur, pas le résultat d’une étude. <i>Daniels, Daniels’ Running Formula</i></li>
+        <li><b>Reprise</b> : 4 semaines faciles avant le rapide, et pas de séance rapide sous 15 km par semaine. C’est un choix de prudence, pas le résultat d’un essai.</li>
+        <li><b>Tibias fragiles</b> : avoir déjà eu une périostite multiplie le risque d’en refaire une par 3,7 environ, avec une grande incertitude. Des seuils de douleur plus bas que pour le genou sont utilisés par prudence, car l’os peut être en cause. <a href="https://pubmed.ncbi.nlm.nih.gov/24379729" target="_blank" rel="noopener">Newman et al., 2013</a></li>
+        <li><b>Renfo hanches et gainage</b> : dans un essai sur 325 coureurs débutants encadrés par des kinés, un tiers de blessures en moins sur 24 semaines. En regroupant neuf essais, l’effet du renforcement n’est pas net sans encadrement. <a href="https://pubmed.ncbi.nlm.nih.gov/38724071/" target="_blank" rel="noopener">Leppänen et al., BJSM 2024</a></li>
         <li><b>Genou fragile</b> : la contrainte sur le genou monte avec la vitesse et en descente, baisse en montée et avec une cadence un peu plus élevée. Continuer à courir en surveillant la douleur n’a pas fait moins bien que le repos dans un essai sur les tendinopathies. <a href="https://salford-repository.worktribe.com/output/1341565/the-effect-of-speed-on-achilles-tendon-forces-and-patellofemoral-joint-stresses-in-high-performing-endurance-runners" target="_blank" rel="noopener">Starbuck et al.</a> · <a href="https://cris.maastrichtuniversity.nl/en/publications/per-step-and-cumulative-load-at-three-common-running-injury-locat/" target="_blank" rel="noopener">Maastricht</a> · <a href="https://uwnmbl.engr.wisc.edu/steprate.php" target="_blank" rel="noopener">Heiderscheit et al., MSSE 2011</a> · <a href="https://search.pedro.org.au/search-results/record-detail/18389" target="_blank" rel="noopener">Silbernagel et al., AJSM 2007</a></li>
       </ul></div></details>`;
 }
@@ -1256,9 +1415,19 @@ function sheetWell() {
 function defaultRace() { let d = F.addDays(TODAY, 70); while (F.parseD(d).getDay() !== 0) d = F.addDays(d, 1); return d; }
 const DAYLBL = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
 const DAYNAME = ['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'];
-function sheetSetup(preset) {
+// when the plan is recomputed, today's session follows the same rules as the others
+function softToday(w, q) {
+  if (w.date !== TODAY || isDone(w) || !fromPlan(w) || w.type === 'course') return w;
+  const long = longest30(), cap = long ? long * 1.1 : null, km = est(w).km;
+  if (!((cap && km > cap) || (q.reprise && ['frac', 'test'].includes(w.type)))) return w;
+  let min = 30; while (min > 10 && cap && est({ steps: F.cont(min) }).km > cap) min--;
+  return { ...w, type: 'ef', steps: F.cont(min), notes: 'Allégée : plan recalculé.' };
+}
+function sheetSetup(preset, recalc) {
   const cur = S.profile || {};
-  const p = { goal: cur.goal || '10k', raceDate: cur.raceDate && cur.raceDate > TODAY ? cur.raceDate : defaultRace(), vma: cur.vma || 14, days: cur.days || [1, 3, 6], vol: cur.vol || '20-30', volMax: cur.volMax || '30-40', knee: !!cur.knee };
+  const p = { goal: cur.goal || '10k', raceDate: cur.raceDate && cur.raceDate > TODAY ? cur.raceDate : defaultRace(), vma: cur.vma || 14, days: cur.days || [1, 3, 6], vol: cur.vol || '20-30', volMax: cur.volMax || '30-40', knee: !!cur.knee, shin: !!cur.shin, renfo: cur.renfo !== false };
+  const R = realLoad(), started = S.plan?.firstMon ? F.daysBetween(S.plan.firstMon, TODAY) : 999;
+  p.reprise = isComeback(R) || (!!cur.reprise && started < 28);
   const mode = preset || cur.mode || 'race';
   const body = `<form id="setup">
     <div class="days" style="grid-template-columns:1fr 1fr" role="radiogroup" aria-label="Mode">
@@ -1266,6 +1435,7 @@ function sheetSetup(preset) {
       <label><input type="radio" name="su-mode" value="free" ${mode === 'free' ? 'checked' : ''}><span style="font-size:16px">Entretien</span></label>
     </div>
     <p class="small muted" id="su-modehelp"></p>
+    ${recalc ? '<p class="note info">Vérifie l’aperçu en bas, puis enregistre : les séances à venir seront remplacées, ici et sur ta montre.</p>' : ''}
     <div class="grid2" id="su-race">
       <label class="field"><span>Objectif</span><select id="su-goal">${Object.entries(F.GOALS).map(([k, g]) => `<option value="${k}" ${k === p.goal ? 'selected' : ''}>${g.label}</option>`).join('')}</select></label>
       <label class="field"><span>Date de la course</span><input id="su-date" type="date" value="${esc(p.raceDate)}" min="${F.addDays(TODAY, 2)}"></label>
@@ -1281,10 +1451,14 @@ function sheetSetup(preset) {
         <label class="field"><span>Volume actuel</span><select id="su-vol">${F.BRACKETS.map(b => `<option value="${b.id}" ${b.id === p.vol ? 'selected' : ''}>${b.label}</option>`).join('')}</select></label>
         <label class="field"><span>Maximum à ne pas dépasser</span><select id="su-volmax">${F.BRACKETS.map(b => `<option value="${b.id}" ${b.id === p.volMax ? 'selected' : ''}>${b.label}</option>`).join('')}</select></label>
       </div>
-      <p class="small muted">Le plan part de ton volume actuel, monte d’au plus 8 % par semaine (5 % en mode genou fragile) jusqu’au maximum, et prévoit une semaine plus légère toutes les 4 semaines. La sortie longue n’augmente jamais de plus de 10 % par rapport aux semaines précédentes.</p></fieldset>
+      ${R.any ? `<label class="check" style="align-items:flex-start"><input type="checkbox" id="su-real" checked> <span>${R.n >= 2 ? `Partir de mes vraies sorties : ${kmTxt(R.perWeek)} km par semaine en ce moment, la plus longue ${kmTxt(R.long)} km` : `Repartir plus bas : dernière sortie il y a ${R.gap} jour${R.gap > 1 ? 's' : ''}, le plan démarre à la moitié du volume choisi`}</span></label>` : ''}
+      <p class="small muted">Le volume monte d’au plus 8 % par semaine (5 % si genou ou tibias fragiles) jusqu’au maximum, avec une semaine plus légère toutes les 4 semaines. Aucune séance ne dépasse de plus de 10 % ta plus longue sortie des 30 derniers jours. Pas de séance rapide sous 15 km par semaine.</p></fieldset>
     <fieldset><legend>Jours d’entraînement</legend><div class="days">${DAYLBL.map((l, i) => `<label title="${DAYNAME[i]}"><input type="checkbox" value="${i}" ${(p.days || []).map(Number).includes(i) ? 'checked' : ''} aria-label="${DAYNAME[i]}"><span>${l}</span></label>`).join('')}</div>
       <p class="small muted">Le dernier jour coché accueille la sortie longue, le premier la séance de qualité.</p></fieldset>
     <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="su-knee" ${p.knee ? 'checked' : ''} style="margin-top:4px;width:auto"><span><b>Genou fragile</b><br><span class="small muted">Tendinites au genou : volume qui monte d’au plus 5 % par semaine, fractions longues plutôt que courtes et explosives, parcours plats privilégiés, et note de douleur après chaque sortie qui allège la séance suivante si besoin.</span></span></label>
+    <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="su-shin" ${p.shin ? 'checked' : ''} style="margin-top:4px;width:auto"><span><b>Tibias fragiles</b><br><span class="small muted">Périostites : même progression lente, et note de douleur aux tibias après chaque sortie. Dès 4/10, la séance suivante est raccourcie.</span></span></label>
+    <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="su-rep" ${p.reprise ? 'checked' : ''} style="margin-top:4px;width:auto"><span><b>Je reprends la course</b><br><span class="small muted">4 semaines faciles avant toute séance rapide, avec des pauses en marchant si tes sorties récentes font moins de 4,5 km.</span></span></label>
+    <label style="display:flex;gap:10px;align-items:flex-start"><input type="checkbox" id="su-renfo" ${p.renfo ? 'checked' : ''} style="margin-top:4px;width:auto"><span><b>Renfo hanches et gainage</b><br><span class="small muted">Propose 2 courtes séances par semaine sur l’écran Plan.</span></span></label>
     <div class="preview" id="su-prev"></div>
     <p class="err" id="su-err" hidden></p>
     <p class="small muted" id="su-repl" hidden></p>
@@ -1292,7 +1466,7 @@ function sheetSetup(preset) {
   </form>`;
   openSheet(S.profile ? 'Mon programme' : 'Créer mon plan', body, el => {
     const getMode = () => $('input[name=su-mode]:checked', el).value;
-    const read = () => ({ mode: getMode(), goal: $('#su-goal', el).value, raceDate: $('#su-date', el).value, vma: num($('#su-vma', el).value), days: $$('.days input[type=checkbox]:checked', el).map(i => Number(i.value)), vol: $('#su-vol', el).value, volMax: $('#su-volmax', el).value, knee: $('#su-knee', el).checked });
+    const read = () => ({ mode: getMode(), goal: $('#su-goal', el).value, raceDate: $('#su-date', el).value, vma: num($('#su-vma', el).value), days: $$('.days input[type=checkbox]:checked', el).map(i => Number(i.value)), vol: $('#su-vol', el).value, volMax: $('#su-volmax', el).value, knee: $('#su-knee', el).checked, shin: $('#su-shin', el).checked, reprise: $('#su-rep', el).checked, renfo: $('#su-renfo', el).checked });
     let last = null;
     const prev = () => {
       const q = read(), free = q.mode === 'free';
@@ -1302,7 +1476,8 @@ function sheetSetup(preset) {
         : 'Plan construit jusqu’au jour J (16 semaines maximum), avec affûtage la dernière semaine.';
       $('#su-submit', el).textContent = free ? 'Lancer le mode entretien' : 'Enregistrer ce plan';
       const firstMon = F.mondayOf(F.addDays(TODAY, 1));
-      const opts = { longest30: longest30() };
+      const opts = genOpts($('#su-real', el) ? $('#su-real', el).checked : false);
+      if (opts.actualK && R.n < 2) opts.actualK = halfVol(q.vol);
       const r = free ? { ...F.genFree(q, TODAY, firstMon, 0, 6, opts), firstMon, weeks: 6 } : F.genPlan(q, TODAY, opts);
       last = r;
       const box = $('#su-prev', el);
@@ -1315,14 +1490,16 @@ function sheetSetup(preset) {
       const easy = Math.round((1 - F.hardShare(r.workouts, c)) * 100);
       box.innerHTML = `<div class="spread"><b class="num">${free ? `Cycles de 4 semaines · ${q.days.length} séances/sem.` : `${r.weeks} semaines · ${r.workouts.length} séances`}</b></div>
         ${tv.length ? `<div class="small num">Volume : <b>${tv[0]} km</b> la 1re semaine → <b>${Math.max(...tv)} km</b> au plus haut${longs.length ? ` · sortie longue ${F.fmtKm(Math.min(...longs))} → ${F.fmtKm(Math.max(...longs))} km` : ''}</div>` : ''}
-        <div class="small num">${easy} % du temps de course en endurance facile, ${q.days.length < 4 ? '1 séance de qualité' : Math.max(...tv) < 30 ? '1 séance de qualité (2 à partir de 30 km/sem.)' : Math.min(...tv) < 30 ? '1 puis 2 séances de qualité (dès 30 km/sem.)' : '2 séances de qualité'} par semaine. Partie rapide plafonnée : 8 % des km en VMA, 10 % au seuil.${q.knee ? ' Mode genou fragile : progression plus lente, fractions longues.' : ''}</div>
+        <div class="small num">${easy} % du temps de course en endurance facile, ${!firstQ ? 'aucune séance rapide' : q.days.length < 4 ? '1 séance de qualité' : Math.max(...tv) < 30 ? '1 séance de qualité (2 à partir de 30 km/sem.)' : Math.min(...tv) < 30 ? '1 puis 2 séances de qualité (dès 30 km/sem.)' : '2 séances de qualité'}${firstQ ? ' par semaine. Partie rapide plafonnée.' : ' (volume sous 15 km ou reprise).'}${q.knee || q.shin ? ' Progression plus lente, fractions longues.' : ''}${r.base ? ` Reprise : ${r.base} premières semaines sans séance rapide.` : ''}</div>
         <div class="small muted num">EF ${F.fmtPace(F.paceRange('ef', c)[0])}–${F.fmtPace(F.paceRange('ef', c)[1])} · Seuil ${F.fmtPace(F.paceRange('seuil', c)[0])}–${F.fmtPace(F.paceRange('seuil', c)[1])} · ${F.zoneLabel('as', c.goal)} ${F.fmtPace(F.paceMid('as', c))} · VMA ${F.fmtPace(F.paceRange('vma', c)[0])} /km</div>
         ${firstQ ? `<div class="small">Première séance de qualité : <b>${esc(F.notation(firstQ, c))}</b></div>` : ''}`;
+      const gk = F.GOALS[q.goal]?.km || 0, best = longs.length ? Math.max(...longs) : 0;
+      if (!free && gk > 5 && best < 0.6 * gk) box.innerHTML += `<p class="note">Avec ce volume, ta plus longue sortie n’atteindra que ${F.fmtKm(best)} km : trop court pour préparer sereinement un ${esc(F.GOALS[q.goal].label.toLowerCase())}. Vise une date plus lointaine ou une distance plus courte.</p>`;
       const sv = survivors(r.workouts), repl = $('#su-repl', el);
       repl.hidden = !(S.plan?.workouts || []).some(w => w.date > TODAY);
       repl.textContent = `${sv.removed.length} séance${sv.removed.length > 1 ? 's' : ''} à venir de l’ancien programme ${sv.removed.length > 1 ? 'seront supprimées' : 'sera supprimée'}, ici et sur ta montre.`
         + (sv.keptManual.length ? ` Conservée${sv.keptManual.length > 1 ? 's' : ''} car ajoutée${sv.keptManual.length > 1 ? 's' : ''} à la main sur un jour libre : ${sv.keptManual.map(w => fmtDay(w.date, { weekday: 'short', day: 'numeric' })).join(', ')}.` : '')
-        + ' Les séances faites et celle du jour ne bougent pas.';
+        + ((S.plan?.workouts || []).some(w => softToday(w, q) !== w) ? ' Celle d’aujourd’hui devient un footing facile. Les séances faites ne bougent pas.' : ' Les séances faites et celle du jour ne bougent pas.');
     };
     el.querySelector('form').addEventListener('input', prev);
     el.querySelector('form').addEventListener('change', prev);
@@ -1338,12 +1515,13 @@ function sheetSetup(preset) {
       const q = read(); prev();
       const err = $('#su-err', el);
       if (!last || last.error || !(q.vma >= 8 && q.vma <= 25)) { err.hidden = false; err.textContent = last?.error || 'Vérifie la VMA (entre 8 et 25 km/h).'; return; }
-      const keep = survivors(last.workouts).keep;
+      const keep = survivors(last.workouts).keep.map(w => softToday(w, q));
       const free = q.mode === 'free';
       const profile = { ...q, updated: new Date().toISOString() };
+      if (S.profile?.driftOff) delete profile.driftOff;
       if (free) { profile.goal = S.profile?.goal || q.goal; profile.raceDate = null; }
-      const plan = free ? { mode: 'free', firstMon: last.firstMon, genWeeks: 6, targets: last.targets, workouts: keep.concat(last.workouts) }
-                        : { mode: 'race', firstMon: last.firstMon, weeks: last.weeks, targets: last.targets, workouts: keep.concat(last.workouts) };
+      const plan = free ? { mode: 'free', firstMon: last.firstMon, genWeeks: 6, targets: last.targets, startK: last.startK, gen: 2, made: TODAY, workouts: keep.concat(last.workouts) }
+                        : { mode: 'race', firstMon: last.firstMon, weeks: last.weeks, targets: last.targets, startK: last.startK, gen: 2, made: TODAY, workouts: keep.concat(last.workouts) };
       const ok = await Store.saveProfile(profile) && await Store.savePlan(plan);
       if (ok) { closeSheet(); S.tab = 'plan'; toast(free ? 'Mode entretien lancé' : 'Plan enregistré'); schedule(); }
     };
@@ -1355,7 +1533,19 @@ async function extendFree() {
   const cur = Math.floor(F.daysBetween(S.plan.firstMon, F.mondayOf(TODAY)) / 7);
   const target = cur + 6, from = Math.max(S.plan.genWeeks || 0, cur);
   if (from >= target) return;
-  const r = F.genFree({ vol: '20-30', volMax: '30-40', ...S.profile }, TODAY, S.plan.firstMon, from, target - from, { longest30: longest30() });
+  const prof = { vol: '20-30', volMax: '30-40', ...S.profile }, R = realLoad();
+  if (S.plan.genWeeks != null && S.plan.genWeeks <= cur) {
+    // the plan ran out while the app was not opened: start a new cycle from what was really run
+    const mon = F.mondayOf(TODAY), r = F.genFree({ ...prof, reprise: isComeback(R) }, TODAY, mon, 0, 6, genOpts());
+    if (r.error) return;
+    const taken = new Set((S.plan.workouts || []).map(w => w.date));
+    await Store.savePlan({ ...S.plan, firstMon: mon, genWeeks: 6, targets: { ...(S.plan.targets || {}), ...r.targets }, startK: r.startK, gen: 2, made: TODAY, workouts: (S.plan.workouts || []).concat(r.workouts.filter(w => !taken.has(w.date))) });
+    return;
+  }
+  // usual case: extend 6 weeks ahead, capped against the sessions already planned just before
+  const since = F.addDays(S.plan.firstMon, from * 7 - 30);
+  const track = (S.plan.workouts || []).filter(w => w.date >= since && w.type !== 'course').map(w => ({ d: w.date, km: est(w).km }));
+  const r = F.genFree({ ...prof, reprise: false }, TODAY, S.plan.firstMon, from, target - from, { longest30: track.length ? 0 : R.long, track, actualK: S.plan.startK });
   if (r.error) return;
   const taken = new Set((S.plan.workouts || []).map(w => w.date));
   await Store.savePlan({ ...S.plan, genWeeks: target, targets: { ...(S.plan.targets || {}), ...r.targets }, workouts: (S.plan.workouts || []).concat(r.workouts.filter(w => !taken.has(w.date))) });
@@ -1365,7 +1555,7 @@ function stepsHtml(w) {
   const KL = { wu: 'Échauffement', run: 'Effort', rec: 'Récupération', cd: 'Retour au calme' };
   const one = s => {
     const [f, sl] = F.paceRange(s.z, c);
-    const lbl = s.k === 'run' && (s.z === 'ef' || s.z === 'recup') && w.steps.length === 1 ? 'Course continue' : (w.type === 'course' ? 'Course' : w.type === 'test' && s.k === 'run' ? '6 minutes à fond, allure régulière' : KL[s.k]);
+    const lbl = s.k === 'run' && (s.z === 'ef' || s.z === 'recup') && w.steps.length === 1 && w.steps[0].k !== 'rep' ? 'Course continue' : (w.type === 'course' ? 'Course' : w.type === 'test' && s.k === 'run' ? '6 minutes à fond, allure régulière' : KL[s.k]);
     return `<div class="step" style="--zc:${zc(s.z)}"><i></i><div class="what"><b>${esc(F.fmtVal(s))} · ${esc(F.zoneLabel(s.z, c.goal))}</b><small>${esc(lbl)}</small></div>
       <div class="pace num">${F.fmtPace(f)}–${F.fmtPace(sl)}<small>min/km</small></div></div>`;
   };
@@ -1439,7 +1629,7 @@ function sheetWorkout(id) {
     <div class="row"><span class="pill z num" style="--zc:${zc(z)}">${esc(F.zoneLabel(z, ctx().goal))}</span><span class="pill num">${e.label}</span>${run ? '<span class="pill ok">Faite</span>' : ''}</div>
     ${(() => { const ad = adaptFor(w); return ad ? `<section class="status lv-warn"><p class="eyebrow">Adaptation conseillée</p><p>${esc(ad.text)}</p>
       <div class="row">${ad.moveTo ? `<button class="btn primary" id="sw-move">Décaler à ${esc(fmtDay(ad.moveTo, { weekday: 'long' }))}</button>` : ''}<button class="btn" id="sw-easy">Remplacer par un footing facile</button></div></section>` : ''; })()}
-    ${(() => { const ka = !adaptFor(w) && kneeAdapt(w); return ka ? `<section class="status lv-warn"><p class="eyebrow">Genou</p><p>${esc(ka.text)}</p><div class="row"><button class="btn primary" id="sw-knee">Remplacer par un footing facile</button></div></section>` : ''; })()}
+    ${(() => { const ka = !adaptFor(w) && painAdapt(w); return ka ? `<section class="status lv-warn"><p class="eyebrow">${ka.lab}</p><p>${esc(ka.text)}</p><div class="row"><button class="btn primary" id="sw-knee">Remplacer par un footing facile</button></div></section>` : ''; })()}
     ${w.notes ? `<p class="muted">${esc(w.notes)}</p>` : ''}
     ${stepsHtml(w)}
     <div class="row">${run ? `<button class="btn" id="sw-run">Voir le résultat</button>` : `<button class="btn primary" id="sw-run">Saisir le résultat</button>`}<button class="btn" id="sw-icu">${ICU.key ? (icuSynced(w) ? 'Renvoyer à Intervals.icu' : 'Envoyer à Intervals.icu') : 'Envoyer vers ma montre'}</button><button class="btn" id="sw-fit">Fichier Garmin (.fit)</button></div>
@@ -1462,7 +1652,7 @@ function sheetWorkout(id) {
       $('#sw-easy', el).onclick = async () => { const min = Math.max(30, Math.min(50, Math.round(est(w).t / 60 / 5) * 5)); if (await saveWorkout({ ...w, type: 'ef', steps: F.cont(min), notes: `Allégée après : ${sportLabel(ad.o.sport)}.` })) { toast('Séance allégée'); sheetWorkout(w.id); } };
     }
     const kb = $('#sw-knee', el);
-    if (kb) kb.onclick = async () => { const ka = kneeAdapt(w); const min = Math.max(25, Math.min(40, Math.round(est(w).t / 60 / 2 / 5) * 5)); if (await saveWorkout({ ...w, type: 'ef', steps: F.cont(min), notes: `Allégée : douleur au genou ${ka?.r.knee ?? ''}/10.` })) { toast('Séance allégée'); sheetWorkout(w.id); } };
+    if (kb) kb.onclick = async () => { const ka = painAdapt(w); if (await saveWorkout({ ...w, type: 'ef', steps: F.cont(easedMin(w)), notes: ka?.note || 'Allégée : douleur.' })) { toast('Séance allégée'); sheetWorkout(w.id); } };
     $('#sw-icu', el).onclick = async () => { if (!ICU.key) { sheetIcu(); return; } const b = $('#sw-icu', el); b.disabled = true; b.textContent = 'Envoi…'; const ok = await icuPush([w], true); if (ok) toast('Séance envoyée à Intervals.icu'); sheetWorkout(w.id); };
     $('#sw-edit', el).onclick = () => sheetEdit(w);
     const mvb = $('#sw-mv', el); if (mvb) mvb.onclick = () => sheetMove(w);
@@ -1521,7 +1711,7 @@ function sheetEdit(w) {
         if (!(n >= 1) || !(v > 0)) return null;
         const by = vu === 'm' || vu === 'km' ? 'dist' : 'time';
         const val = vu === 'km' ? v * 1000 : vu === 'min' ? v * 60 : v;
-        const steps = F.frac({ wu: num($('#ed-wu', el).value) || 0, n, by, v: Math.round(val), z: $('#ed-z', el).value, rec: Math.round(ru === 'min' ? r * 60 : r), cd: num($('#ed-cd', el).value) || 0, recZ: type === 'sl' ? 'ef' : 'recup' });
+        const steps = F.frac({ wu: num($('#ed-wu', el).value) || 0, n, by, v: Math.round(val), z: $('#ed-z', el).value, rec: Math.round(ru === 'min' ? r * 60 : r), cd: num($('#ed-cd', el).value) || 0, recZ: base.steps.some(s => s.k === 'rep' && s.steps[1]?.z === 'marche') && $('#ed-z', el).value === 'ef' ? 'marche' : type === 'sl' ? 'ef' : 'recup' });
         if (type === 'sl' && steps[0].k === 'wu') steps[0].k = 'run';
         return steps;
       }
@@ -1596,7 +1786,7 @@ function sheetRun(run, forW) {
     <label class="field"><span>FC moy.</span><input id="rf-hr" type="number" inputmode="numeric" min="60" max="230" value="${r.hr ?? ''}"></label>
     <label class="field"><span>D+ (m)</span><input id="rf-dp" type="number" inputmode="numeric" min="0" value="${r.dplus ?? ''}"></label></div>
     <label class="field"><span>Effort ressenti de la séance : <b id="rf-rpev">${r.rpe || 5}</b>/10 (1 très facile, 10 maximal). À noter environ 30 min après.</span><input id="rf-rpe" type="range" min="1" max="10" value="${r.rpe || 5}"></label>
-    ${S.profile?.knee ? `<label class="field"><span>Douleur au genou : <b id="rf-kv">${r.knee ?? 0}</b>/10 (0 aucune). Note la plus forte pendant ou après la sortie.</span><input id="rf-knee" type="range" min="0" max="10" value="${r.knee ?? 0}"></label>` : ''}
+    ${sitesOn().map(k => `<label class="field"><span>Douleur ${SITES[k].of} : <b id="rf-v-${k}">${r[k] ?? 0}</b>/10 (0 aucune). Note la plus forte pendant ou après la sortie.</span><input id="rf-${k}" type="range" min="0" max="10" value="${r[k] ?? 0}"></label>`).join('')}
     <label class="field"><span>Notes</span><textarea id="rf-notes" placeholder="Météo, sensations, douleurs…">${esc(r.notes || '')}</textarea></label>
     <p class="small muted num" id="rf-pace"></p>
     <p class="err" id="rf-err" hidden></p>
@@ -1604,7 +1794,7 @@ function sheetRun(run, forW) {
     ${isNew ? '' : '<button class="btn danger block" type="button" id="rf-del">Supprimer la sortie</button>'}
   </form>`;
   openSheet(isNew ? 'Nouvelle sortie' : 'Sortie', body, el => {
-    const pace = () => { const d = num($('#rf-dist', el).value), t = parseDur($('#rf-dur', el).value); $('#rf-pace', el).textContent = d > 0 && t ? `Allure moyenne ${F.fmtPace(t / d)} /km · ${F.fmtKm(d / (t / 3600))} km/h` : ''; $('#rf-rpev', el).textContent = $('#rf-rpe', el).value; const kv = $('#rf-kv', el); if (kv) kv.textContent = $('#rf-knee', el).value; };
+    const pace = () => { const d = num($('#rf-dist', el).value), t = parseDur($('#rf-dur', el).value); $('#rf-pace', el).textContent = d > 0 && t ? `Allure moyenne ${F.fmtPace(t / d)} /km · ${F.fmtKm(d / (t / 3600))} km/h` : ''; $('#rf-rpev', el).textContent = $('#rf-rpe', el).value; sitesOn().forEach(k => { const x = $('#rf-v-' + k, el); if (x) x.textContent = $('#rf-' + k, el).value; }); };
     $('#rf', el).addEventListener('input', pace); pace();
     $('#rf-date', el).addEventListener('change', () => { const cur = $('#rf-w', el).value; $('#rf-w', el).innerHTML = wOpts($('#rf-date', el).value); const same = near($('#rf-date', el).value).find(w => w.date === $('#rf-date', el).value); $('#rf-w', el).value = same && !cur ? same.id : cur; });
     $('#rf-file', el).onchange = e => {
@@ -1628,8 +1818,8 @@ function sheetRun(run, forW) {
       if (!(d > 0) || !t) { err.hidden = false; err.textContent = 'Indique au moins la distance et la durée (ex. 52:30).'; return; }
       const r2 = { ...r, date: $('#rf-date', el).value, wid: $('#rf-w', el).value || null, dist: Math.round(d * 100) / 100, dur: t,
         hr: num($('#rf-hr', el).value) || null, dplus: num($('#rf-dp', el).value) || 0, rpe: Number($('#rf-rpe', el).value), notes: $('#rf-notes', el).value.trim() };
-      if ($('#rf-knee', el)) r2.knee = Number($('#rf-knee', el).value);
-      if (await Store.saveRun(r2)) { closeSheet(); S.tab = 'journal'; const lt = await kneeLighten(r2); toast(lt || 'Sortie enregistrée'); schedule(); }
+      sitesOn().forEach(k => { if ($('#rf-' + k, el)) r2[k] = Number($('#rf-' + k, el).value); });
+      if (await Store.saveRun(r2)) { closeSheet(); S.tab = 'journal'; const lt = await painLighten(r2); toast(lt || 'Sortie enregistrée'); schedule(); }
     };
     const del = $('#rf-del', el);
     if (del) twoStep(del, 'Confirmer la suppression', async () => { if (await Store.delRun(r.id)) { closeSheet(); toast('Sortie supprimée'); } });
@@ -1670,9 +1860,10 @@ function sheetRoute(route) {
 function icuDur(s) { s = Math.round(s); const h = Math.floor(s / 3600), m = Math.floor((s % 3600) / 60), x = s % 60; return `${h ? h + 'h' : ''}${m ? m + 'm' : ''}${x ? x + 's' : ''}` || '0s'; }
 function icuDist(m) { return m >= 1000 ? `${+(m / 1000).toFixed(3)}km` : `${Math.round(m)}mtr`; }
 function icuPace(z) { const p = Math.round(F.paceMid(z, ctx())); return `${Math.floor(p / 60)}:${F.pad(p % 60)}/km Pace`; }
+const icuWalk = st => st.z === 'marche' ? 'Marche' : '';
 const ICU_CUE = { wu: 'Echauffement', rec: 'Recup', cd: 'Retour au calme' };
 function icuStep(st) {
-  const cue = ICU_CUE[st.k] || F.ascii(F.zoneLabel(st.z, ctx().goal), 20);
+  const cue = icuWalk(st) || ICU_CUE[st.k] || F.ascii(F.zoneLabel(st.z, ctx().goal), 20);
   return `- ${cue} ${st.by === 'time' ? icuDur(st.v) : icuDist(st.v)} ${icuPace(st.z)}`;
 }
 function intervalsText(w) {
