@@ -1,10 +1,10 @@
 // Foulée — service worker: works offline, picks up new versions when online.
-const VERSION = 'foulee-v8';
+const VERSION = 'foulee-v9';
 const FONTS = 'foulee-fonts';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', e => {
   e.waitUntil(caches.keys()
@@ -19,7 +19,9 @@ self.addEventListener('fetch', e => {
   if (url.origin === location.origin) {
     if (req.mode === 'navigate') {
       // network first so updates arrive, cached copy when offline
-      e.respondWith(fetch(req).then(res => {
+      // no-cache: GitHub Pages tells browsers to keep pages for 10 minutes, so always revalidate
+      e.respondWith(fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }).then(res => {
+        if (!res.ok) return res;
         const copy = res.clone(); caches.open(VERSION).then(c => c.put('index.html', copy)); return res;
       }).catch(() => caches.match('index.html')));
       return;

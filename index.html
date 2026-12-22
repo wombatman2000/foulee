@@ -2114,7 +2114,13 @@ $('#settings').onclick = sheetSettings;
 render();
 Store.init().then(extendFree).then(() => { if (ICU.key) { if (ICU.auto !== false) autoSync(); icuImport(); } });
 document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') { queueSync(); icuImport(); } });
-if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('sw.js').catch(() => {});
+// updates: reload once a new version is installed, never while a sheet or a field is open
+if ('serviceWorker' in navigator && location.protocol === 'https:') {
+  const sw = navigator.serviceWorker, had = !!sw.controller; let ready = false;
+  const maj = () => { if (ready && !sheet.open && !syncing && !/^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || '')) location.reload(); };
+  sw.addEventListener('controllerchange', () => { if (!had) return; ready = true; if (performance.now() < 10000) maj(); });
+  sw.register('sw.js').then(r => document.addEventListener('visibilitychange', () => { if (document.visibilityState !== 'visible') return; maj(); r.update().catch(() => {}); })).catch(() => {});
+}
 })();
 </script>
 </body>
