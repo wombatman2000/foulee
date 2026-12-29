@@ -269,6 +269,24 @@ input[type=range]{accent-color:var(--accent);padding:0;min-height:30px}
 .split-bar { height: 6px; border-radius: 3px; background: var(--accent); overflow: hidden; }
 .split-bar i { display: block; height: 100%; background: var(--line); }
 .split-l { display: flex; justify-content: space-between; gap: 8px; flex-wrap: wrap; color: var(--muted, inherit); }
+/* générateur de parcours */
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--bg)}
+.seg button{flex:1;min-width:0;min-height:44px;border:0;border-left:1px solid var(--line);background:transparent;color:var(--ink);font:600 15px/1.1 var(--f-body);padding:8px 6px;cursor:pointer}
+.seg button:first-child{border-left:0}
+.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.seg button:focus-visible{outline:2px solid var(--accent);outline-offset:-3px}
+.bc-carte{height:250px;border-radius:12px;overflow:hidden;background:var(--sunk);isolation:isolate}
+.bc-carte .leaflet-control-attribution{font:11px/1.3 var(--f-body)}
+.bc-dep{width:20px;height:20px;border-radius:50%;background:#C63A23;border:3px solid #fff;box-shadow:0 1px 5px rgba(0,0,0,.45)}
+.bc-fl{width:16px;height:16px;fill:none;stroke:#fff;stroke-width:3;stroke-linecap:round;stroke-linejoin:round;filter:drop-shadow(0 0 1.5px #5b150a)}
+.bc-val{font:700 30px/1 var(--f-display)}
+.bc-range{width:100%;height:32px;margin:0;accent-color:var(--accent)}
+.bc-3{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.bc-3 .btn{padding-inline:6px}
+.sheet-in .col{width:100%}
+.trace{width:100%;height:auto;background:var(--sunk);border-radius:10px;display:block}
+.trace polyline{fill:none;stroke:var(--accent);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+.trace circle{fill:var(--accent);stroke:var(--surface);stroke-width:2}
 </style>
 </head>
 <body>
@@ -703,6 +721,7 @@ const FOULEE = (() => {
 if (typeof module !== 'undefined') module.exports = FOULEE;
 </script>
 
+<script src="boucle.js?v=10"></script>
 <script>
 (() => {
 const F = FOULEE;
@@ -999,10 +1018,11 @@ function viewJournal() {
 const SURF = { route: 'Route', chemin: 'Chemin', piste: 'Piste', mixte: 'Mixte' };
 function viewRoutes() {
   const rs = S.routes.slice().sort((a, b) => (Number(a.km) || 0) - (Number(b.km) || 0));
-  let html = `<section class="col" style="gap:10px"><div class="spread"><h2>Mes parcours</h2><button class="btn primary" data-act="add-route">+ Ajouter</button></div>
-    <p class="muted small">Enregistre tes boucles habituelles avec leur distance et leur dénivelé. Chaque séance te propose ensuite celles qui collent à sa distance, en privilégiant le plat pour le fractionné.</p></section>`;
+  let html = `<section class="col" style="gap:10px"><div class="spread"><h2>Mes parcours</h2><button class="btn" data-act="add-route">+ Ajouter</button></div>
+    <button class="btn primary block" data-boucle>Créer un parcours depuis ici</button>
+    <p class="muted small">Course ou VTT, à la durée ou à la distance de ton choix. Tu peux aussi enregistrer à la main tes boucles habituelles avec leur distance et leur dénivelé. Chaque séance te propose ensuite celles qui collent à sa distance, en privilégiant le plat pour le fractionné.</p></section>`;
   html += rs.length ? rs.map(r => `<button class="run" data-route="${r.id}">
-      <div class="spread"><b style="font:600 20px/1.1 var(--f-display)">${esc(r.name)}</b><span class="pill">${esc(SURF[r.surface] || '')}</span></div>
+      <div class="spread"><b style="font:600 20px/1.1 var(--f-display)">${esc(r.name)}</b><span class="pill">${r.sport === 'vtt' ? 'VTT · ' : ''}${esc(SURF[r.surface] || '')}</span></div>
       <div class="metrics" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div><b>${F.fmtKm(Number(r.km), 1)}</b><span>km</span></div><div><b>${r.dplus || 0}</b><span>m D+</span></div><div><b style="font-size:16px">${r.kind === 'ar' ? 'Aller-retour' : 'Boucle'}</b><span>forme</span></div></div>
       ${r.notes ? `<p class="small muted">${esc(r.notes)}</p>` : ''}</button>`).join('')
     : `<section class="empty"><h3>Aucun parcours enregistré</h3><p class="muted">Ajoute ta boucle du quotidien, ton parcours de sortie longue et une portion plate pour le fractionné.</p></section>`;
@@ -1012,6 +1032,7 @@ function viewRoutes() {
 function finderLinks(km) {
   const k = km ? ` de ${F.fmtKm(km)} km` : '';
   return `<div class="links">
+    ${km ? `<div class="link-row"><div><b>Foulée</b><p class="small muted">Crée une boucle${k} depuis ta position, par les chemins.</p></div><button class="btn primary" data-boucle="${km.toFixed(1)}">Créer</button></div>` : ''}
     <div class="link-row"><div><b>Trailrouter</b><p class="small muted">Génère une boucle${k} depuis ton point de départ, en favorisant chemins et espaces verts.</p></div><a class="btn" href="https://trailrouter.com/" target="_blank" rel="noopener">Ouvrir</a></div>
     <div class="link-row"><div><b>Garmin Connect · Parcours</b><p class="small muted">Crée un parcours aller-retour${k} basé sur les tracés les plus courus et synchronise-le avec ton compte.</p></div><a class="btn" href="https://connect.garmin.com/modern/courses" target="_blank" rel="noopener">Ouvrir</a></div>
     <div class="link-row"><div><b>Openrunner</b><p class="small muted">Trace à la main sur carte IGN, avec profil de dénivelé.</p></div><a class="btn" href="https://www.openrunner.com/" target="_blank" rel="noopener">Ouvrir</a></div>
@@ -1021,7 +1042,7 @@ function matchRoutes(w) {
   const d = est(w).km;
   const z = F.mainZone(w);
   const quality = ['vma', 'seuil', 'as'].includes(z) && w.type !== 'sl';
-  return S.routes.map(r => {
+  return S.routes.filter(r => r.sport !== 'vtt').map(r => {
     const km = Number(r.km) || 0; const dev = (km - d) / d;
     const flat = (Number(r.dplus) || 0) / Math.max(km, 1) < 10;
     let score = Math.abs(dev);
@@ -1032,6 +1053,13 @@ function matchRoutes(w) {
   }).filter(x => Math.abs(x.dev) <= 0.2).sort((a, b) => a.score - b.score).slice(0, 3);
 }
 
+// Générateur de parcours (boucle.js), ouvert depuis l'onglet Parcours ou une séance
+const outils = { F, S, Store, ctx, esc, sheet, openSheet, closeSheet, toast, saveFiles: f => saveFiles(f) };
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-boucle]'); if (!b) return;
+  if (!window.FouleeBoucle) { toast('Recharge l’appli avec du réseau, puis réessaie.'); return; }
+  FouleeBoucle.ouvrir(outils, { km: Number(b.dataset.boucle) || 0 });
+});
 function bindView(v) {
   $$('[data-open]', v).forEach(b => b.onclick = () => sheetWorkout(b.dataset.open));
   $$('[data-run]', v).forEach(b => b.onclick = () => sheetRun(S.runs.find(r => r.id === b.dataset.run)));
@@ -1829,7 +1857,8 @@ function sheetRun(run, forW) {
 function sheetRoute(route) {
   const isNew = !route;
   const r = route || { id: F.uid('p'), surface: 'mixte', kind: 'boucle' };
-  const body = `<form id="pf">
+  const trace = !isNew && r.trace && window.FouleeBoucle ? r.trace : '';
+  const body = `${trace ? `<section class="col" style="gap:10px">${FouleeBoucle.dessin(trace)}<button class="btn primary block" type="button" id="pf-montre">Envoyer vers ma montre</button><button class="btn block" type="button" id="pf-gpx">Fichier GPX</button></section>` : ''}<form id="pf">
     <label class="field"><span>Nom</span><input id="pf-name" value="${esc(r.name || '')}" placeholder="Boucle du lac" required></label>
     <div class="grid2"><label class="field"><span>Distance (km)</span><input id="pf-km" type="number" inputmode="decimal" step="0.1" min="0.2" value="${r.km ?? ''}" required></label>
     <label class="field"><span>Dénivelé + (m)</span><input id="pf-dp" type="number" inputmode="numeric" min="0" value="${r.dplus ?? ''}"></label></div>
@@ -1838,7 +1867,7 @@ function sheetRoute(route) {
     <label class="field"><span>Lien du tracé (Strava, Garmin, Openrunner…)</span><input id="pf-link" type="url" inputmode="url" value="${esc(r.link || '')}" placeholder="https://"></label>
     <label class="field"><span>Notes</span><textarea id="pf-notes" placeholder="Éclairage, ombre, point d’eau, portion plate de 1 km…">${esc(r.notes || '')}</textarea></label>
     <p class="err" id="pf-err" hidden></p>
-    <button class="btn primary block" type="submit">Enregistrer le parcours</button>
+    <button class="btn ${trace ? '' : 'primary '}block" type="submit">Enregistrer le parcours</button>
     ${isNew ? '' : `${safeUrl(r.link) ? `<a class="btn block" href="${esc(safeUrl(r.link))}" target="_blank" rel="noopener">Ouvrir le tracé</a>` : ''}<button class="btn danger block" type="button" id="pf-del">Supprimer le parcours</button>`}
   </form>`;
   openSheet(isNew ? 'Nouveau parcours' : r.name, body, el => {
@@ -1850,6 +1879,7 @@ function sheetRoute(route) {
       const r2 = { ...r, name, km: Math.round(km * 10) / 10, dplus: Math.round(num($('#pf-dp', el).value) || 0), surface: $('#pf-surf', el).value, kind: $('#pf-kind', el).value, link, notes: $('#pf-notes', el).value.trim() };
       if (await Store.saveRoute(r2)) { closeSheet(); S.tab = 'routes'; toast('Parcours enregistré'); schedule(); }
     };
+    if (trace) { $('#pf-montre', el).onclick = () => FouleeBoucle.versMontre(outils, r.name, trace); $('#pf-gpx', el).onclick = () => FouleeBoucle.telecharger(outils, r.name, trace); }
     const del = $('#pf-del', el);
     if (del) twoStep(del, 'Confirmer la suppression', async () => { if (await Store.delRoute(r.id)) { closeSheet(); toast('Parcours supprimé'); } });
   });

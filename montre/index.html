@@ -50,11 +50,16 @@
   .liste .nom small { color:var(--doux); }
   .liste button { width:auto; padding:8px 12px; font-size:14px; background:#0c1e31; color:var(--bleu); border:1px solid var(--bord); }
   .vide { color:var(--doux); font-size:14px; }
+  .retour { display:inline-flex; align-items:center; min-height:44px; padding-right:14px; margin:-10px 0 0; color:var(--bleu); text-decoration:none; font-weight:600; }
+  .coche { display:flex; gap:12px; align-items:flex-start; margin:14px 0 2px; font-size:15px; color:var(--texte); cursor:pointer; }
+  .coche input { width:22px; height:22px; margin:1px 0 0; flex:none; accent-color:var(--bleu); }
+  .coche small { display:block; color:var(--doux); font-size:13.5px; }
   .h2 { font-size:15px; font-weight:650; margin:0 0 8px; }
 </style>
 </head>
 <body>
 <main>
+  <a class="retour" href="../">‹ Foulée</a>
   <h1>Sillage <span>→</span> montre</h1>
   <p class="sous">Choisis un GPX : il part sur ta Venu 2S.</p>
 
@@ -70,6 +75,8 @@
       </div>
       <label for="nom">Nom du parcours</label>
       <input id="nom" type="text" autocomplete="off">
+      <label class="coche" for="couper"><input id="couper" type="checkbox"><span>Cacher mon point de départ
+        <small>Retire les 200 premiers et derniers mètres : la montre lit le parcours dans ton dépôt GitHub, visible par tous.</small></span></label>
       <button id="envoyer" class="principal">Envoyer à la montre</button>
     </div>
     <div id="msg" class="msg"></div>
@@ -86,13 +93,13 @@
       <div class="aide">
         <p>À faire une seule fois. La page a besoin d'une clé d'accès qui ne permet d'écrire que dans ton dépôt <b>foulee</b>.</p>
         <ol>
-          <li>Dans Safari (pas l'app GitHub), ouvre <a href="https://github.com/settings/personal-access-tokens/new" style="color:var(--bleu)">github.com/settings/personal-access-tokens/new</a>.</li>
+          <li>Dans ton navigateur (pas l'app GitHub), ouvre <a href="https://github.com/settings/personal-access-tokens/new" style="color:var(--bleu)">github.com/settings/personal-access-tokens/new</a>.</li>
           <li>Nom : <i>Sillage</i>. Expiration : la plus longue proposée.</li>
           <li><b>Repository access</b> → <i>Only select repositories</i> → <b>foulee</b>.</li>
           <li><b>Permissions</b> → <b>Contents</b> → <i>Read and write</i>.</li>
           <li><b>Generate token</b>, puis copie la clé et colle-la ci-dessous.</li>
         </ol>
-        <p>La clé reste uniquement sur cet iPhone.</p>
+        <p>La clé reste uniquement sur ce téléphone.</p>
       </div>
       <label for="cle">Clé d'accès GitHub</label>
       <input id="cle" type="password" autocomplete="off" placeholder="github_pat_…">
@@ -137,39 +144,66 @@
   function message(el, type, texte) { el.className = "msg " + type; el.innerHTML = texte; }
 
   // ---------- lecture du GPX ----------
+  var COUPE = 200;     // mètres retirés à chaque bout pour cacher le départ
+  var source = null;   // { texte, nom } : dernier GPX ouvert
+
   $("fichier").addEventListener("change", function (e) {
     var f = e.target.files && e.target.files[0];
     if (!f) return;
     var lecteur = new FileReader();
     lecteur.onload = function () {
-      try {
-        courant = analyser(String(lecteur.result), f.name);
-        afficher();
-        message($("msg"), "info", "Recherche des chemins autour du parcours…");
-        var c = courant;
-        c.attente = chercherChemins(c).then(function (fond) {
-          c.fond = fond;
-          if (courant !== c) return;
-          $("sChem").textContent = fond.lignes.length;
-          dessiner(c.pts, fond.lignes);
-          message($("msg"), "info", "Parcours prêt avec " + fond.lignes.length + " chemins autour. Vérifie le nom puis envoie-le.");
-        }, function () {
-          c.fond = null;
-          if (courant !== c) return;
-          $("sChem").textContent = "–";
-          message($("msg"), "info", "Parcours prêt, mais les chemins n'ont pas pu être récupérés (réseau ou serveur occupé). Tu peux l'envoyer quand même : la montre affichera la trace seule.");
-        });
-      } catch (err) {
-        courant = null;
-        $("apercu").style.display = "none";
-        message($("msg"), "err", err.message);
-      }
+      source = { texte: String(lecteur.result), nom: f.name };
+      $("couper").checked = false;
+      preparer();
       e.target.value = "";
     };
     lecteur.readAsText(f);
   });
+  $("couper").addEventListener("change", function () { if (source) { source.titre = $("nom").value.trim(); preparer(); } });
 
-  function analyser(texte, nomFichier) {
+  function preparer() {
+    try {
+      courant = analyser(source.texte, source.nom, $("couper").checked ? COUPE : 0);
+      if (source.titre) courant.nom = source.titre;
+      afficher();
+      message($("msg"), "info", "Recherche des chemins autour du parcours…");
+      var c = courant;
+      c.attente = chercherChemins(c).then(function (fond) {
+        c.fond = fond;
+        if (courant !== c) return;
+        $("sChem").textContent = fond.lignes.length;
+        dessiner(c.pts, fond.lignes);
+        message($("msg"), "info", "Parcours prêt avec " + fond.lignes.length + " chemins autour. Vérifie le nom puis envoie-le.");
+      }, function () {
+        c.fond = null;
+        if (courant !== c) return;
+        $("sChem").textContent = "–";
+        message($("msg"), "info", "Parcours prêt, mais les chemins n'ont pas pu être récupérés (réseau ou serveur occupé). Tu peux l'envoyer quand même : la montre affichera la trace seule.");
+      });
+    } catch (err) {
+      courant = null;
+      $("apercu").style.display = "none";
+      message($("msg"), "err", err.message);
+    }
+  }
+  // Retire d mètres au début et à la fin, si le parcours est assez long
+  function rogner(pts, d) {
+    if (longueur(pts) < 5 * d) return pts;
+    function debut(l) {
+      for (var i = 1, t = 0; i < l.length; i++) {
+        var pas = longueur([l[i - 1], l[i]]);
+        if (t + pas > d) {
+          var k = (d - t) / pas, a = l[i - 1], b = l[i];
+          return [[a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k]].concat(l.slice(i));
+        }
+        t += pas;
+      }
+      return l;
+    }
+    return debut(debut(pts).reverse()).reverse();
+  }
+
+  function analyser(texte, nomFichier, coupe) {
     var doc = new DOMParser().parseFromString(texte, "application/xml");
     if (doc.getElementsByTagName("parsererror").length) throw new Error("Ce fichier n'est pas un GPX lisible.");
     var noeuds = doc.getElementsByTagNameNS("*", "trkpt");
@@ -182,6 +216,7 @@
       pts.push([la, lo, ele ? parseFloat(ele.textContent) : NaN]);
     }
     if (pts.length < 2) throw new Error("Aucune trace trouvée dans ce fichier.");
+    if (coupe) pts = rogner(pts, coupe);
     var nom = "";
     var n = doc.getElementsByTagNameNS("*", "trk")[0] || doc.getElementsByTagNameNS("*", "rte")[0] || doc.getElementsByTagNameNS("*", "metadata")[0];
     if (n) { var nn = n.getElementsByTagNameNS("*", "name")[0]; if (nn) nom = nn.textContent.trim(); }
@@ -476,7 +511,7 @@
       return envoyerGpx(nom, gpx, c.fond ? c.fond.texte : null);
     }).then(function () {
       ajouterHistorique(nom, c.dist, gpx, c.fond ? c.fond.texte : null);
-      message($("msg"), "ok", "✓ <b>" + nom + "</b> est prêt pour la montre.<br>Ouvre Sillage sur la Venu 2S (ou appui long → <i>Recharger le parcours</i>), avec Garmin Connect ouvert sur l'iPhone.");
+      message($("msg"), "ok", "✓ <b>" + nom + "</b> est prêt pour la montre.<br>Ouvre Sillage sur la Venu 2S (ou appui long → <i>Recharger le parcours</i>), avec Garmin Connect ouvert sur le téléphone.");
     }).catch(function (err) {
       message($("msg"), "err", err.message);
     }).then(function () {
@@ -528,6 +563,15 @@
     });
   }
   dessinerHistorique();
+
+  // Parcours passé par Foulée (même site, même mémoire)
+  var attente = lire("attente", null);
+  try { localStorage.removeItem("sillage.attente"); } catch (e) {}
+  if (attente && attente.gpx && Date.now() - attente.t < 3600e3) {
+    source = { texte: attente.gpx, nom: attente.nom };
+    $("couper").checked = true;
+    preparer();
+  }
 
   // ---------- réglages ----------
   function lireChamps() {
