@@ -270,21 +270,24 @@ const FONDS = {
 
 /* ---------- réglages retenus ---------- */
 const LS = 'foulee-boucle';
-const R = Object.assign({ sport: 'course', forme: 'boucle', mesure: 'min', course: { km: 5, min: 30 }, vtt: { km: 15, min: 60 }, terrain: 1, dir: '', detour: {}, depart: null, derniere: null },
+const R = Object.assign({ sport: 'course', forme: 'boucle', mesure: 'min', course: { km: 5, min: 30 }, vtt: { km: 15, min: 60 }, allure: { course: null, vtt: null }, terrain: 1, dir: '', detour: {}, depart: null, derniere: null },
   (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } })());
 const garder = () => { try { localStorage.setItem(LS, JSON.stringify(R)); } catch (e) {} };
 const DIRS = { '': 'N’importe', N: 'Nord', NE: 'Nord-est', E: 'Est', SE: 'Sud-est', S: 'Sud', SO: 'Sud-ouest', O: 'Ouest', NO: 'Nord-ouest' };
 const DEG = { N: 0, NE: 45, E: 90, SE: 135, S: 180, SO: 225, O: 270, NO: 315 };
+const LIM_ALLURE = { course: [210, 720], vtt: [90, 480] }, PAS_ALLURE = 5; // secondes par km
 const LIM = { course: { km: [1, 30, .5], min: [10, 180, 5] }, vtt: { km: [3, 80, 1], min: [20, 300, 5] } };
 
 const mediane = l => { l = l.slice().sort((a, b) => a - b); return l[Math.floor(l.length / 2)]; };
-// Allure en s/km : tes dernières sorties si possible, sinon une estimation
-function allure(A, sport) {
+// Allure en s/km : celle que tu as choisie, sinon une estimation
+const allure = (A, sport) => R.allure[sport] ? { s: R.allure[sport], d: 'choisie par toi', choisie: true } : estimer(A, sport);
+// Tes dernières sorties si possible, sinon une valeur par défaut
+function estimer(A, sport) {
   const recents = (l, f) => l.filter(f).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 5);
   const depuis = A.F.addDays(A.F.iso(new Date()), -90);
   if (sport === 'vtt') {
     const l = recents(A.S.others || [], o => ['MountainBikeRide', 'GravelRide'].includes(o.sport) && o.dist > 3000 && o.dur > 600 && o.date >= depuis).map(o => o.dur / (o.dist / 1000));
-    return l.length ? { s: mediane(l), d: 'd’après tes dernières sorties VTT' } : { s: 3600 / 13, d: 'estimation à 13 km/h' };
+    return l.length ? { s: mediane(l), d: 'd’après tes dernières sorties VTT' } : { s: 3600 / 13, d: 'à 13 km/h, faute de sorties VTT récentes' };
   }
   const l = recents(A.S.runs || [], r => r.dist > 1.5 && r.dur > 300 && r.date >= depuis).map(r => r.dur / r.dist);
   return l.length > 1 ? { s: mediane(l), d: 'd’après tes dernières sorties' } : { s: A.F.paceMid('ef', A.ctx()), d: 'à ton allure d’endurance' };
@@ -325,6 +328,9 @@ function ouvrir(A, opt = {}) {
     <div class="col" style="gap:8px">${seg('mesure', [['min', 'Durée'], ['km', 'Distance']], R.mesure)}
       <div class="spread"><output id="bc-val" class="bc-val num"></output><span class="small muted" id="bc-eq"></span></div>
       <input type="range" id="bc-r" class="bc-range" aria-label="Durée ou distance"></div>
+    <div class="col" style="gap:8px"><div class="spread" style="align-items:center"><div style="min-width:0"><span class="small muted">Allure</span><div class="spread" style="justify-content:flex-start;gap:10px"><output id="bc-al" class="bc-val num"></output><span class="small muted" id="bc-kmh"></span></div></div><button class="btn" type="button" id="bc-auto">Auto</button></div>
+      <div class="bc-pas"><button class="btn" type="button" data-pas="-1" aria-label="5 secondes de moins par kilomètre">−</button><input type="range" id="bc-ra" class="bc-range" step="${PAS_ALLURE}" aria-label="Allure en minutes par kilomètre"><button class="btn" type="button" data-pas="1" aria-label="5 secondes de plus par kilomètre">+</button></div>
+      <p class="small muted" id="bc-src"></p></div>
     <div class="field"><span>Terrain</span>${seg('terrain', [[1, 'Chemins'], [0, 'Peu importe'], [2, 'Route']], R.terrain)}</div>
     <label class="field"><span>Direction</span><select id="bc-dir">${Object.entries(DIRS).map(([k, l]) => `<option value="${k}" ${k === R.dir ? 'selected' : ''}>${l}</option>`).join('')}</select></label>
     <button class="btn primary block" type="button" id="bc-go">Créer le parcours</button>
@@ -335,9 +341,12 @@ function ouvrir(A, opt = {}) {
       const l = LIM[R.sport][R.mesure], v = R[R.sport][R.mesure], r = $('#bc-r', el), a = allure(A, R.sport);
       [r.min, r.max, r.step] = l; r.value = v;
       $('#bc-val', el).textContent = R.mesure === 'km' ? `${F.fmtKm(v)} km` : F.fmtDurRound(v * 60).replace(/'$/, ' min');
-      const rythme = R.sport === 'vtt' ? `${F.fmtKm(3600 / a.s, 0)} km/h` : `${F.fmtPace(a.s)}/km`;
-      $('#bc-eq', el).textContent = (R.mesure === 'km' ? `≈ ${F.fmtDurRound(v * a.s).replace(/'$/, ' min')}` : `≈ ${F.fmtKm(v * 60 / a.s)} km`) + ` à ${rythme}`;
-      $('#bc-eq', el).title = a.d;
+      $('#bc-eq', el).textContent = R.mesure === 'km' ? `≈ ${F.fmtDurRound(v * a.s).replace(/'$/, ' min')}` : `≈ ${F.fmtKm(v * 60 / a.s)} km`;
+      const ra = $('#bc-ra', el); [ra.min, ra.max] = LIM_ALLURE[R.sport]; ra.value = a.s; ra.setAttribute('aria-valuetext', `${F.fmtPace(a.s)} par kilomètre`);
+      $('#bc-al', el).textContent = `${F.fmtPace(a.s)} /km`; $('#bc-kmh', el).textContent = `${F.fmtKm(3600 / a.s)} km/h`;
+      $('#bc-src', el).textContent = a.choisie ? `Ton allure ${R.sport === 'vtt' ? 'VTT' : 'de course'}, gardée pour la prochaine fois.` : `Estimée ${a.d}.`;
+      $('#bc-auto', el).hidden = !a.choisie;
+      const tps = $('#bc-tps', el); if (tps && trouve) tps.textContent = F.fmtDurRound(trouve.km * allure(A, trouve.sport).s);
       if (!travail) $('#bc-go', el).textContent = R.forme === 'ar' ? 'Créer l’aller-retour' : 'Créer la boucle';
     };
     el.querySelectorAll('[data-seg]').forEach(g => g.onclick = e => {
@@ -347,6 +356,14 @@ function ouvrir(A, opt = {}) {
     });
     $('#bc-r', el).oninput = e => { R[R.sport][R.mesure] = +e.target.value; montre(); };
     $('#bc-r', el).onchange = garder;
+    const regler = v => { R.allure[R.sport] = v && borne(v, ...LIM_ALLURE[R.sport]); montre(); };
+    $('#bc-ra', el).oninput = e => regler(+e.target.value);
+    $('#bc-ra', el).onchange = garder;
+    $('#bc-auto', el).onclick = () => { regler(null); garder(); };
+    el.querySelectorAll('[data-pas]').forEach(b => b.onclick = () => { // au multiple de 5 s suivant
+      const x = allure(A, R.sport).s / PAS_ALLURE, n = +b.dataset.pas > 0 ? Math.floor(x + .01) + 1 : Math.ceil(x - .01) - 1;
+      regler(n * PAS_ALLURE); garder();
+    });
     $('#bc-dir', el).onchange = e => { R.dir = e.target.value; garder(); };
     montre();
 
@@ -426,7 +443,7 @@ function ouvrir(A, opt = {}) {
       if (loinDuBut) infos.push(`Tu voulais ${F.fmtKm(t.voulu)} km : c’est le plus proche que j’ai trouvé. Essaie « Un autre »${t.forme === 'ar' ? '' : ', ou l’aller-retour, plus facile à caler'}.`);
       if (t.redite > .2) infos.push(`${Math.round(t.redite * 100)} % du tracé se fait deux fois.`);
       if (t.axes * t.km > .15) infos.push(`${F.fmtKm(t.axes * t.km)} km le long d’une route passante : sois visible.`);
-      res.innerHTML = `${ancien ? '<p class="small muted">Ton dernier parcours créé :</p>' : ''}<div class="metrics"><div><b>${F.fmtKm(t.km)}</b><span>km</span></div><div><b>${F.fmtDurRound(t.km * a.s)}</b><span>environ</span></div><div><b>${Math.round(t.dplus)}</b><span>m D+</span></div><div><b>${Math.round(t.chemins * 100)} %</b><span>chemins</span></div></div>
+      res.innerHTML = `${ancien ? '<p class="small muted">Ton dernier parcours créé :</p>' : ''}<div class="metrics"><div><b>${F.fmtKm(t.km)}</b><span>km</span></div><div><b id="bc-tps">${F.fmtDurRound(t.km * a.s)}</b><span>environ</span></div><div><b>${Math.round(t.dplus)}</b><span>m D+</span></div><div><b>${Math.round(t.chemins * 100)} %</b><span>chemins</span></div></div>
         ${infos.map(i => `<div class="note info">${esc(i)}</div>`).join('')}
         <button class="btn primary block" type="button" id="bc-montre">Envoyer vers ma montre</button>
         <div class="bc-3"><button class="btn" type="button" id="bc-autre">Un autre</button><button class="btn" type="button" id="bc-garder">${t.id ? 'Enregistré' : 'Enregistrer'}</button><button class="btn" type="button" id="bc-gpx">GPX</button></div>`;
