@@ -1,8 +1,8 @@
 // Foulée — service worker: works offline, picks up new versions when online.
-const VERSION = 'foulee-v11'; // changer aussi « boucle.js?v= » dans index.html
+const VERSION = 'foulee-v12'; // changer aussi « boucle.js?v= » dans index.html
 const FONTS = 'foulee-fonts';
 const SHELL = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png',
-  'boucle.js?v=11', 'boucle.brf?v=11', 'leaflet/leaflet.js', 'leaflet/leaflet.css'];
+  'boucle.js?v=12', 'boucle.brf?v=12', 'leaflet/leaflet.js', 'leaflet/leaflet.css'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));

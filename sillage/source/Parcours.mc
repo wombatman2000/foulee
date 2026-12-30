@@ -599,46 +599,67 @@ class Parcours {
         return ex * ex + ey * ey;
     }
 
-    // Segment le plus proche : [indice, t, distance, x projeté, y projeté]
-    // autour >= 0 : recherche autour de la dernière position connue
-    function plusProche(x, y, autour) {
+    // Segment du parcours qui correspond le mieux à la position, entre sMin et sMax
+    // (en mètres depuis le départ) : [indice, t, distance, x projeté, y projeté].
+    // Quand le parcours repasse au même endroit, la distance seule ne suffit pas à
+    // savoir à quel passage on est. On ajoute donc :
+    //  - poids x l'écart avec sPrevu, là où l'on s'attend à être (au plus « plafond » mètres) ;
+    //  - 25 m si l'on avance à l'opposé du tracé (cap en radians, null si l'on est trop lent).
+    function chercher(x, y, sMin, sMax, sPrevu, poids, plafond, cap) {
         if (!pret) {
             return null;
         }
-        var debut = 0;
-        var fin = nb - 1;
-        if (autour >= 0) {
-            debut = autour - 15;
-            fin = autour + 60;
-            if (debut < 0) {
-                debut = 0;
+        var iMin = -1;
+        var coutMin = 1.0e9;
+        for (var i = 0; i < nb - 1; i++) {
+            if (pd[i + 1] < sMin) {
+                continue;
             }
-            if (fin > nb - 1) {
-                fin = nb - 1;
+            if (pd[i] > sMax) {
+                break;
             }
-        }
-        var iMin = debut;
-        var d2Min = 1.0e12;
-        for (var i = debut; i < fin; i++) {
             var d2 = distSeg(i, x, y);
-            if (d2 < d2Min) {
-                d2Min = d2;
+            if (d2 >= coutMin * coutMin) {
+                continue;
+            }
+            var ec = pd[i] + _t * (pd[i + 1] - pd[i]) - sPrevu;
+            if (ec < 0) {
+                ec = -ec;
+            }
+            ec = ec * poids;
+            var cout = Math.sqrt(d2) + (ec > plafond ? plafond : ec);
+            if (cap != null && cout < coutMin && ecartCap(i, cap) > 2.1) {
+                cout += 25.0;
+            }
+            if (cout < coutMin) {
+                coutMin = cout;
                 iMin = i;
             }
         }
-        if (autour < 0) {
-            // Recherche complète : à distance presque égale, on préfère le début
-            // (utile pour les boucles où départ et arrivée se touchent)
-            var lim = Math.sqrt(d2Min) + 15.0;
-            lim = lim * lim;
-            for (var j = 0; j < iMin; j++) {
-                if (distSeg(j, x, y) <= lim) {
-                    iMin = j;
-                    break;
-                }
-            }
+        if (iMin < 0) {
+            return null;
         }
         var dFinal = distSeg(iMin, x, y);
         return [iMin, _t, Math.sqrt(dFinal), _qx, _qy];
+    }
+
+    // Angle entre notre cap et le sens du tracé, de 0 (même sens) à pi (sens opposé)
+    function ecartCap(i, cap) {
+        var dx = px[i + 1] - px[i];
+        var dy = py[i + 1] - py[i];
+        if (dx * dx + dy * dy < 1.0) {
+            return 0.0;
+        }
+        var d = cap - Math.atan2(dx, dy);
+        while (d > Math.PI) { d -= 2 * Math.PI; }
+        while (d < -Math.PI) { d += 2 * Math.PI; }
+        return d < 0 ? -d : d;
+    }
+
+    // Départ et arrivée proches l'un de l'autre (boucle ou aller-retour)
+    function enBoucle() {
+        var dx = px[nb - 1] - px[0];
+        var dy = py[nb - 1] - py[0];
+        return Math.sqrt(dx * dx + dy * dy) < total * 0.25;
     }
 }

@@ -5,7 +5,8 @@
 - Fait tourner la carte dans ton sens de marche (ou nord en haut, au choix).
 - Affiche la distance restante, ta vitesse et le chrono.
 - **Hors parcours** : la montre vibre si tu t'écartes de plus de 40 m, et une ligne orange te montre le point du parcours le plus proche.
-- **Mauvais sens** : elle t'alerte si tu suis la trace à l'envers. À l'**arrivée**, elle vibre aussi.
+- **Avant de rejoindre le parcours** : la montre indique la distance qui t'en sépare, sans alerte. Elle vibre et affiche « C'est parti ! » dès que tu es dessus, où que ce soit.
+- **Mauvais sens** : elle t'alerte si tu suis la trace à l'envers. À l'**arrivée**, elle vibre aussi. Sur une boucle, l'arrivée ne compte qu'après avoir couru une bonne partie du parcours.
 - Enregistre ta sortie et l'envoie dans Garmin Connect (en randonnée par défaut).
 - Garde le dernier parcours en mémoire : tu peux partir sans réseau.
 

@@ -35,6 +35,7 @@ class Suivi {
     var hors = false;
     var mauvaisSens = false;
     var arrive = false;
+    var rejoint = false;          // vrai une fois qu'on est arrivé sur le parcours
 
     var session = null;
     var message = null;
@@ -46,6 +47,12 @@ class Suivi {
     hidden var _compteSens = 0;
     hidden var _derniereAlerte = 0;
     hidden var _compteRecherche = 0;
+    hidden var _compteRejoint = 0;
+    hidden var _aPos = false;           // x et y contiennent la position précédente
+    hidden var _couru = 0.0;            // mètres faits depuis qu'on a rejoint le parcours
+    hidden var _entree = 0.0;           // endroit du parcours où on l'a rejoint, en mètres
+    hidden var _alerteSens = 0;
+    hidden var _partout = false;        // « Me relocaliser » : chercher aussi sur la fin du parcours
     hidden var _economeActif = false;   // mode automatique : passé en GPS seul
     hidden var _bonsFix = 0;            // points GPS de bonne qualité d'affilée
 
@@ -170,21 +177,43 @@ class Suivi {
 
     // Appelé quand un parcours (nouveau ou gardé en mémoire) est prêt
     function nouveauParcours() {
-        idx = -1;
-        hors = false;
-        mauvaisSens = false;
-        arrive = false;
-        _compteHors = 0;
-        _compteSens = 0;
-        progression = 0.0;
-        localiser();
+        recommencer(false);
         afficherMessage("Parcours chargé\n" + fmtDist(parcours.total));
+        localiser();
         fond.preparer(parcours);
     }
 
+    // Menu « Me relocaliser »
     function relocaliser() {
-        idx = -1;
+        recommencer(true);
         localiser();
+    }
+
+    hidden function recommencer(partout) {
+        idx = -1;
+        progression = 0.0;
+        ecart = 0.0;
+        hors = false;
+        mauvaisSens = false;
+        arrive = false;
+        rejoint = false;
+        _partout = partout;
+        _compteHors = 0;
+        _compteSens = 0;
+        _compteRejoint = 0;
+        _aPos = false;
+        _couru = 0.0;
+        _alerteSens = 0;
+    }
+
+    // Jusqu'où chercher sur le parcours. Sur une boucle, le départ et l'arrivée sont au
+    // même endroit : la fin reste interdite tant qu'on n'a pas couru assez pour y être.
+    hidden function limite(p) {
+        if (_partout || !p.enBoucle() || _couru >= p.total * 0.4) {
+            return p.total;
+        }
+        var l = p.total * 0.6;
+        return progression + 200.0 > l ? progression + 200.0 : l;
     }
 
     hidden function localiser() {
@@ -193,31 +222,82 @@ class Suivi {
             return;
         }
         var xy = p.projeter(lat, lon);
+        var pas = 0.0;
+        if (_aPos) {
+            var mx = xy[0] - x;
+            var my = xy[1] - y;
+            pas = Math.sqrt(mx * mx + my * my);
+        }
+        _aPos = true;
         x = xy[0];
         y = xy[1];
-        // Hors parcours : recherche sur tout le tracé une fois toutes les 3 s seulement
-        var autour = idx;
-        if (hors) {
-            _compteRecherche = (_compteRecherche + 1) % 3;
-            if (_compteRecherche == 0) {
-                autour = -1;
+        var sens = vitesse > 1.0 ? cap : null;
+        var bouge = vitesse > 0.5 || pas > 3.0;
+        var r;
+
+        // En route vers le parcours : on cherche où le rejoindre, sans alerte
+        if (!rejoint) {
+            r = p.chercher(x, y, 0.0, limite(p), 0.0, 0.02, 15.0, sens);
+            if (r == null) {
+                return;
             }
+            ecart = r[2];
+            qx = r[3];
+            qy = r[4];
+            _compteRejoint = (ecart <= rSeuil) ? _compteRejoint + 1 : 0;
+            if (_compteRejoint >= 2) {
+                rejoint = true;
+                placer(p, r);
+                _entree = progression;
+                alerter(5);
+            }
+            return;
         }
-        var r = p.plusProche(x, y, autour);
+
+        if (bouge && pas < 300.0) {
+            _couru += pas;
+        }
+        // Sur le parcours : on avance de proche en proche.
+        // Perdu ou à contresens : une fois toutes les 3 s, on cherche plus loin.
+        var large = false;
+        if (hors || mauvaisSens) {
+            _compteRecherche = (_compteRecherche + 1) % 3;
+            large = _compteRecherche == 0;
+        }
+        if (large) {
+            r = p.chercher(x, y, 0.0, limite(p), progression, 0.02, 15.0, sens);
+        } else {
+            var quart = p.total * 0.25;
+            var avant = 120.0 + 2.0 * pas;
+            var arriere = 80.0;
+            if (avant > quart) { avant = quart; }
+            if (arriere > quart) { arriere = quart; }
+            r = p.chercher(x, y, progression - arriere, progression + avant,
+                           bouge ? progression + pas : progression, 0.15, 1000.0, sens);
+        }
         if (r == null) {
             return;
         }
+        placer(p, r);
+        controler(p);
+    }
+
+    hidden function placer(p, r) {
         idx = r[0];
         ecart = r[2];
         qx = r[3];
         qy = r[4];
         var a = p.pd[idx];
-        var b = p.pd[idx + 1];
-        progression = a + r[1] * (b - a);
-        controler(p);
+        progression = a + r[1] * (p.pd[idx + 1] - a);
     }
 
     hidden function controler(p) {
+        // Une fois arrivé, plus d'alerte : on peut rentrer chez soi tranquille
+        if (arrive) {
+            hors = false;
+            mauvaisSens = false;
+            return;
+        }
         var seuil = rSeuil;
         var maintenant = System.getTimer();
 
@@ -225,6 +305,12 @@ class Suivi {
         if (ecart > seuil) {
             _compteHors++;
             if (_compteHors >= 3) {
+                var suivi = progression - _entree;
+                if (!hors && suivi < 100.0 && suivi > -100.0) {
+                    // on n'a fait que croiser le parcours (en allant au départ) : pas d'alerte
+                    recommencer(_partout);
+                    return;
+                }
                 if (!hors) {
                     hors = true;
                     mauvaisSens = false;
@@ -245,36 +331,35 @@ class Suivi {
 
         // Mauvais sens : on avance à l'opposé du tracé
         if (!hors && vitesse > 1.0) {
-            var dx = p.px[idx + 1] - p.px[idx];
-            var dy = p.py[idx + 1] - p.py[idx];
-            if (dx * dx + dy * dy > 1.0) {
-                var d = cap - Math.atan2(dx, dy);
-                while (d > Math.PI) { d -= 2 * Math.PI; }
-                while (d < -Math.PI) { d += 2 * Math.PI; }
-                if (d < 0) { d = -d; }
-                if (d > 2.1) {
-                    _compteSens++;
-                    if (_compteSens >= 8 && !mauvaisSens) {
-                        mauvaisSens = true;
+            var d = p.ecartCap(idx, cap);
+            if (d > 2.1) {
+                _compteSens++;
+                if (_compteSens >= 8 && !mauvaisSens) {
+                    mauvaisSens = true;
+                    if (_alerteSens == 0 || maintenant - _alerteSens > 60000) {
+                        _alerteSens = maintenant;
                         alerter(3);
                     }
-                } else if (d < 1.2) {
-                    _compteSens = 0;
-                    mauvaisSens = false;
                 }
+            } else if (d < 1.2) {
+                _compteSens = 0;
+                mauvaisSens = false;
             }
         }
 
-        // Arrivée
-        if (!arrive && p.total - progression < 30.0 && progression > p.total * 0.5) {
+        // Arrivée : au bout du tracé, et après avoir vraiment couru
+        if (p.total - progression < 30.0 && ecart <= seuil && (_partout || _couru >= p.total * 0.35)) {
             arrive = true;
+            hors = false;
+            mauvaisSens = false;
             alerter(4);
         }
     }
 
-    // 1 hors parcours, 2 retour, 3 mauvais sens, 4 arrivée
+    // 1 hors parcours, 2 retour, 3 mauvais sens, 4 arrivée, 5 parcours rejoint au départ
     hidden function alerter(type) {
-        var textes = ["", "Hors parcours !", "De retour\nsur le parcours", "Mauvais sens ?", "Arrivée !"];
+        var textes = ["", "Hors parcours !", "De retour\nsur le parcours", "Mauvais sens ?", "Arrivée !",
+                      "C'est parti !\n" + fmtDist(parcours.total - progression)];
         if (type == 1 || type == 3) {
             page = 0;   // on montre la carte pour rejoindre le tracé
         }
@@ -284,7 +369,7 @@ class Suivi {
         }
         if (Attention has :vibrate) {
             var v;
-            if (type == 2) {
+            if (type == 2 || type == 5) {
                 v = [new Attention.VibeProfile(50, 250)];
             } else if (type == 4) {
                 v = [new Attention.VibeProfile(100, 300), new Attention.VibeProfile(0, 150),
@@ -298,7 +383,7 @@ class Suivi {
         }
         if (Attention has :playTone) {
             try {
-                Attention.playTone(type == 2 ? Attention.TONE_KEY : Attention.TONE_ALERT_HI);
+                Attention.playTone((type == 2 || type == 5) ? Attention.TONE_KEY : Attention.TONE_ALERT_HI);
             } catch (e) {
             }
         }

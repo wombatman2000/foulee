@@ -270,7 +270,7 @@ const FONDS = {
 
 /* ---------- réglages retenus ---------- */
 const LS = 'foulee-boucle';
-const R = Object.assign({ sport: 'course', forme: 'boucle', mesure: 'min', course: { km: 5, min: 30 }, vtt: { km: 15, min: 60 }, allure: { course: null, vtt: null }, terrain: 1, dir: '', detour: {}, depart: null, derniere: null },
+const R = Object.assign({ sport: 'course', forme: 'boucle', mesure: 'min', course: { km: 5, min: 30 }, vtt: { km: 15, min: 60 }, allure: { course: null, vtt: null }, terrain: 1, dir: '', detour: {}, depart: null, habituel: null, derniere: null },
   (() => { try { return JSON.parse(localStorage.getItem(LS) || '{}'); } catch (e) { return {}; } })());
 const garder = () => { try { localStorage.setItem(LS, JSON.stringify(R)); } catch (e) {} };
 const DIRS = { '': 'N’importe', N: 'Nord', NE: 'Nord-est', E: 'Est', SE: 'Sud-est', S: 'Sud', SO: 'Sud-ouest', O: 'Ouest', NO: 'Nord-ouest' };
@@ -322,7 +322,8 @@ function ouvrir(A, opt = {}) {
   if (opt.km) { R.sport = 'course'; R.mesure = 'km'; R.course.km = borne(Math.round(opt.km * 2) / 2, ...LIM.course.km); garder(); }
   const seg = (nom, choix, val) => `<div class="seg" role="group" data-seg="${nom}">${choix.map(([k, l]) => `<button type="button" data-v="${k}" aria-pressed="${String(k) === String(val)}">${l}</button>`).join('')}</div>`;
   const body = `<div id="bc-carte" class="bc-carte"></div>
-    <div class="spread" style="align-items:center;margin-top:-6px"><p class="small muted" id="bc-dep" style="flex:1;min-width:0">Recherche de ta position…</p><button class="btn" type="button" id="bc-gps">Ma position</button></div>
+    <div class="spread" style="align-items:center;margin-top:-6px"><p class="small muted" id="bc-dep" style="flex:1;min-width:0">Recherche de ta position…</p></div>
+    <div class="grid2"><button class="btn" type="button" id="bc-gps">Ma position</button><button class="btn" type="button" id="bc-hab" disabled>Toujours partir d’ici</button></div>
     <div id="bc-res" class="col" style="gap:12px" aria-live="polite"></div>
     <div class="grid2">${seg('sport', [['course', 'Course'], ['vtt', 'VTT']], R.sport)}${seg('forme', [['boucle', 'Boucle'], ['ar', 'Aller-ret.']], R.forme)}</div>
     <div class="col" style="gap:8px">${seg('mesure', [['min', 'Durée'], ['km', 'Distance']], R.mesure)}
@@ -369,19 +370,27 @@ function ouvrir(A, opt = {}) {
 
     /* départ */
     const dire = t => { $('#bc-dep', el).textContent = t; };
+    // Départ habituel : utile quand la route la plus proche n'est pas celle par où l'on sort
+    const surHabituel = () => !!(R.habituel && depart && hav(depart, R.habituel) < 3);
+    const boutonHabituel = () => { const b = $('#bc-hab', el); b.disabled = !depart; b.textContent = surHabituel() ? 'Oublier ce départ' : 'Toujours partir d’ici'; };
+    const partirHabituel = zoom => { choisi = true; finVeille(); placer(R.habituel.slice(), zoom); dire('Départ : ton départ habituel. Touche la carte pour en choisir un autre.'); };
+    $('#bc-hab', el).onclick = () => {
+      if (surHabituel()) { R.habituel = null; garder(); boutonHabituel(); dire('Départ habituel oublié.'); return; }
+      R.habituel = [+depart[0].toFixed(5), +depart[1].toFixed(5)]; garder(); partirHabituel(); A.toast('Départ habituel retenu');
+    };
     const placer = (p, zoom) => {
-      depart = p; R.depart = [+p[0].toFixed(5), +p[1].toFixed(5)]; garder();
+      depart = p; R.depart = [+p[0].toFixed(5), +p[1].toFixed(5)]; garder(); boutonHabituel();
       if (!map) return;
       fondPour(p);
       if (marque) marque.setLatLng(p); else {
         marque = L.marker(p, { icon: L.divIcon({ className: '', html: '<div class="bc-dep"></div>', iconSize: [20, 20], iconAnchor: [10, 10] }), draggable: true, keyboard: false }).addTo(map);
         marque.on('dragend', () => { const q = marque.getLatLng(); aLaMain([q.lat, q.lng]); });
       }
-      if (zoom) map.setView(p, Math.max(map.getZoom(), 14));
+      if (zoom) map.setView(p, Math.max(map.getZoom(), 16));
     };
     const aLaMain = p => { choisi = true; finVeille(); placer(p); dire('Départ : le point rouge. Touche la carte pour le déplacer.'); };
     const finVeille = () => { if (veille != null) { navigator.geolocation.clearWatch(veille); veille = null; } };
-    const chercherPosition = () => new Promise(ok => {
+    const chercherPosition = exact => new Promise(ok => { // exact : ma position même près du départ habituel
       finVeille(); choisi = false;
       if (!navigator.geolocation) { dire('Position indisponible. Touche la carte pour placer le départ.'); return ok(false); }
       dire('Recherche de ta position…'); let fini = false, vue = false;
@@ -391,13 +400,15 @@ function ouvrir(A, opt = {}) {
       veille = navigator.geolocation.watchPosition(g => {
         if (choisi || fini || !el.contains($('#bc-dep', el))) return fin(false);
         if (precision != null && g.coords.accuracy > precision) return;
+        const ici = [g.coords.latitude, g.coords.longitude];
+        if (exact !== true && R.habituel && hav(ici, R.habituel) < 600) { precision = g.coords.accuracy; partirHabituel(!trouve); return fin(true); }
         precision = g.coords.accuracy; placer([g.coords.latitude, g.coords.longitude], !vue && !trouve); vue = true;
-        dire(`Départ : ta position (± ${Math.round(precision)} m). Touche la carte pour le changer.`);
+        dire(`Départ : ta position (± ${Math.round(precision)} m). Si tu sors par un autre côté, touche la carte à cet endroit.`);
         if (precision <= 30) fin(true);
-      }, e => { if (choisi) return fin(false); dire(e.code === 1 ? 'Position refusée. Autorise-la pour ce site, ou touche la carte pour placer le départ.' : 'Position introuvable pour l’instant. Touche la carte pour placer le départ.'); fin(false); },
+      }, e => { if (choisi) return fin(false); if (exact !== true && R.habituel) { partirHabituel(!trouve); return fin(true); } dire(e.code === 1 ? 'Position refusée. Autorise-la pour ce site, ou touche la carte pour placer le départ.' : 'Position introuvable pour l’instant. Touche la carte pour placer le départ.'); fin(false); },
       { enableHighAccuracy: true, maximumAge: 5000, timeout: 15000 });
     });
-    $('#bc-gps', el).onclick = chercherPosition;
+    $('#bc-gps', el).onclick = () => chercherPosition(true);
 
     /* carte */
     let nomFond = '';
@@ -422,7 +433,7 @@ function ouvrir(A, opt = {}) {
     chargerCarte().then(l => {
       const boite = $('#bc-carte', el); if (!boite) return;
       L = l; map = L.map(boite, { zoomControl: false, attributionControl: true, tap: true }); map.attributionControl.setPrefix('');
-      const p0 = depart || R.depart; map.setView(p0 || [46.6, 2.4], p0 ? 14 : 5); fondPour(p0 || [46.6, 2.4]);
+      const p0 = depart || R.depart; map.setView(p0 || [46.6, 2.4], p0 ? 16 : 5); fondPour(p0 || [46.6, 2.4]);
       if (depart) placer(depart);
       map.on('click', e => { if (!travail) aLaMain([e.latlng.lat, e.latlng.lng]); });
       setTimeout(() => map && map.invalidateSize(), 250);

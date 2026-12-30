@@ -149,7 +149,7 @@ class VueSuivi extends WatchUi.View {
         dc.fillCircle(e[0], e[1], 7);
 
         // Chemin pour rejoindre le parcours
-        if (surPosition && s.hors) {
+        if (surPosition && (s.hors || !s.rejoint)) {
             var q = ecran(s.qx, s.qy);
             dc.setPenWidth(3);
             dc.setColor(COULEUR_ALERTE, Graphics.COLOR_TRANSPARENT);
@@ -183,6 +183,12 @@ class VueSuivi extends WatchUi.View {
         if (!s.aFix) {
             dc.setColor(Graphics.COLOR_YELLOW, Graphics.COLOR_BLACK);
             dc.drawText(cx, yb, Graphics.FONT_SMALL, "Recherche GPS...", Graphics.TEXT_JUSTIFY_CENTER);
+        } else if (!s.rejoint) {
+            dc.setColor(Graphics.COLOR_BLACK, COULEUR_TRACE);
+            dc.drawText(cx, yb, Graphics.FONT_SMALL, " Parcours à " + fmtDist(s.ecart) + " ", Graphics.TEXT_JUSTIFY_CENTER);
+        } else if (s.arrive) {
+            dc.setColor(Graphics.COLOR_BLACK, COULEUR_DEPART);
+            dc.drawText(cx, yb, Graphics.FONT_SMALL, " Parcours terminé ", Graphics.TEXT_JUSTIFY_CENTER);
         } else if (s.hors) {
             dc.setColor(Graphics.COLOR_WHITE, COULEUR_ALERTE);
             dc.drawText(cx, yb, Graphics.FONT_SMALL, " Hors parcours " + fmtDist(s.ecart) + " ", Graphics.TEXT_JUSTIFY_CENTER);
