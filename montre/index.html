@@ -246,7 +246,8 @@
   }
   // Douglas-Peucker : garde la forme, retire les points inutiles
   function alleger(pts) {
-    var pr = projeteur(pts), xy = pts.map(pr);
+    // la 3e valeur est l'altitude, doublée : le relief compte pour l'allure visée sur la montre
+    var pr = projeteur(pts), xy = pts.map(function (p) { var q = pr(p); return [q[0], q[1], isNaN(p[2]) ? 0 : p[2] * 2]; });
     var tol = TOLERANCE, garde;
     do { garde = dp(xy, tol); tol *= 1.5; } while (garde.filter(Boolean).length > MAX_POINTS);
     return pts.filter(function (_, i) { return garde[i]; });
@@ -258,9 +259,10 @@
       var s = pile.pop(), a = s[0], b = s[1], dmax = 0, imax = -1;
       var ax = xy[a][0], ay = xy[a][1], dx = xy[b][0] - ax, dy = xy[b][1] - ay, l2 = dx * dx + dy * dy;
       for (var i = a + 1; i < b; i++) {
-        var px = xy[i][0] - ax, py = xy[i][1] - ay, d;
+        var px = xy[i][0] - ax, py = xy[i][1] - ay, d, t = 0;
         if (l2 === 0) d = Math.hypot(px, py);
-        else { var t = Math.max(0, Math.min(1, (px * dx + py * dy) / l2)); d = Math.hypot(px - t * dx, py - t * dy); }
+        else { t = Math.max(0, Math.min(1, (px * dx + py * dy) / l2)); d = Math.hypot(px - t * dx, py - t * dy); }
+        d = Math.max(d, Math.abs(xy[i][2] - xy[a][2] - t * (xy[b][2] - xy[a][2])) || 0);
         if (d > dmax) { dmax = d; imax = i; }
       }
       if (dmax > tol && imax > 0) { garde[imax] = true; pile.push([a, imax], [imax, b]); }

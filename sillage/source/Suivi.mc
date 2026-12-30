@@ -26,6 +26,11 @@ class Suivi {
     var vitesse = 0.0;            // m/s
     var vitesseLissee = 0.0;      // m/s, lissée sur quelques secondes pour l'allure
     var altitude = null;
+    var cible = 465.0;            // allure visée ici, selon la pente (s/km)
+    hidden var _pente = 0.0;
+    hidden var _vitesseTenue = 0.0;     // m/s, moyenne sur une quinzaine de secondes
+    hidden var _attendu = 0.0;          // secondes qu'il aurait fallu à l'allure visée
+    hidden var _attenduKm = 0.0;
 
     var idx = -1;                 // segment du parcours où l'on se trouve
     var ecart = 0.0;
@@ -62,6 +67,7 @@ class Suivi {
     var rSport = 2;
     var rOrientation = 1;
     var rFond = true;
+    var rAllure = 465;            // allure visée, en secondes par km (0 = aucune)
     var rSatellites = 0;          // 0 = automatique, 1 = GPS seul, 2 = GPS + Galileo
     var dernierFix = 0;           // heure du dernier point GPS reçu
 
@@ -80,6 +86,7 @@ class Suivi {
         rOrientation = lirePropriete("orientation", 1);
         rFond = lirePropriete("fondCarte", true) == true;
         rSatellites = lirePropriete("satellites", 0);
+        rAllure = lirePropriete("allureVisee", 465);
         return ancienSat != rSatellites;
     }
 
@@ -149,6 +156,8 @@ class Suivi {
             _bonsFix = 0;
             return;
         }
+        var ecoule = (System.getTimer() - dernierFix) / 1000.0;
+        if (ecoule > 5.0) { ecoule = 5.0; }
         dernierFix = System.getTimer();
         if (qualite >= Position.QUALITY_GOOD) {
             _bonsFix++;
@@ -161,6 +170,7 @@ class Suivi {
         aFix = true;
         vitesse = (info.speed != null) ? info.speed : 0.0;
         vitesseLissee = vitesseLissee * 0.7 + vitesse * 0.3;
+        _vitesseTenue = _vitesseTenue * 0.93 + vitesse * 0.07;
         altitude = info.altitude;
         if (vitesse > 1.0 && info.heading != null) {
             cap = info.heading;
@@ -171,6 +181,10 @@ class Suivi {
             }
         }
         localiser();
+        majCible();
+        if (enregistre()) {
+            _attendu += vitesse * ecoule * cible / 1000.0;
+        }
         verifierKilometre();
         WatchUi.requestUpdate();
     }
@@ -415,6 +429,45 @@ class Suivi {
         return fmtAllure(v) + " /km";
     }
 
+    // ---------- Allure visée ----------
+
+    function viseAllure() {
+        return rAllure > 0 && enAllure();
+    }
+
+    // -1 trop vite, 0 dans l'allure, 1 plus tranquille, null si l'on ne court pas.
+    // Marge de 20 secondes par km de chaque côté.
+    function jugerAllure(secondes, visee) {
+        if (!viseAllure() || secondes == null) {
+            return null;
+        }
+        if (secondes < visee - 20) {
+            return -1;
+        }
+        return secondes > visee + 20 ? 1 : 0;
+    }
+
+    // Allure visée à cet endroit du parcours. En montée, elle ralentit à effort égal :
+    // 4,5 % de temps en plus par 1 % de pente (équation de course de l'ACSM).
+    // En descente, elle ne change pas : accélérer y fatigue les genoux et les tibias.
+    hidden function majCible() {
+        var p = (rejoint && !hors && !arrive) ? parcours.pente(progression, idx) : 0.0;
+        _pente = _pente * 0.85 + p * 0.15;
+        cible = rAllure * (_pente > 0.0 ? 1.0 + 4.5 * _pente : 1.0);
+    }
+
+    // Côte trop raide pour courir tranquillement : mieux vaut marcher
+    function coteRaide() {
+        return viseAllure() && cible > 720.0 && _pente > 0.06;
+    }
+
+    function etatAllure() {
+        if (!aFix || _vitesseTenue < 1.4) {
+            return null;   // à l'arrêt ou en marchant
+        }
+        return jugerAllure(1000.0 / _vitesseTenue, cible);
+    }
+
     // Allure moyenne de la sortie en cours
     function allureMoyenne() {
         var ai = Activity.getActivityInfo();
@@ -440,7 +493,14 @@ class Suivi {
             _tempsDernierKm = ai.timerTime;
             var texte = "Km " + km + "\n";
             if (enAllure()) {
-                texte = texte + (duree / 60).toString() + ":" + (duree % 60).format("%02d") + " /km";
+                var tenue = (duree / 60).toString() + ":" + (duree % 60).format("%02d") + " /km";
+                var avis = jugerAllure(duree, _attendu - _attenduKm);
+                _attenduKm = _attendu;
+                if (avis == null) {
+                    texte = texte + tenue;
+                } else {
+                    texte = "Km " + km + " : " + tenue + "\n" + (avis < 0 ? "Trop vite" : (avis == 0 ? "Bonne allure" : "Tranquille"));
+                }
             } else {
                 texte = texte + (3600.0 / duree).format("%.1f") + " km/h";
             }
@@ -463,6 +523,8 @@ class Suivi {
         if (session == null) {
             _dernierKm = 0;
             _tempsDernierKm = 0;
+            _attendu = 0.0;
+            _attenduKm = 0.0;
             session = ActivityRecording.createSession({
                 :name => "Sillage",
                 :sport => sportChoisi(),

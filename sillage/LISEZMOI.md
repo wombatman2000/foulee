@@ -45,7 +45,9 @@ Si la compilation affiche une erreur, copie-la et envoie-la à Claude.
 | Toucher la moitié haute de la carte | Zoomer |
 | Toucher la moitié basse de la carte | Dézoomer |
 | Glisser vers le haut ou le bas | Passer de la carte à la page de données |
-| Appui long sur l'écran | Menu : recharger le parcours, orientation, me relocaliser |
+| Appui long sur l'écran | Menu : recharger le parcours, allure visée, orientation, me relocaliser |
+
+**Allure visée** : 7:45 au km par défaut, à changer dans le menu (ou « Aucune »). Sur la page des grands chiffres, l'allure visée est écrite au-dessus de la tienne (« VISE 8:15 »). La tienne passe en vert quand tu es dedans, à 20 secondes près, en orange avec « RALENTIS » quand tu vas trop vite, et reste blanche quand tu vas plus doucement. L'allure visée suit la pente du parcours : elle ralentit dans les montées (environ 21 s par km pour 1 % de pente) et reste la même en descente, pour ménager les genoux et les tibias. Dans une côte très raide, la montre conseille de marcher. À chaque kilomètre, elle te dit aussi où tu en es, en tenant compte du relief. Pas de vibration supplémentaire. Il faut une trace avec les altitudes : celles de Foulée en ont.
 
 En haut de l'écran, « GPS » change de couleur selon le signal : rouge = pas de signal, orange = faible, jaune = correct, vert = bon. Un point rouge signifie que l'enregistrement est en cours, un point jaune qu'il est en pause.
 Laisse la montre capter le GPS une minute à l'extérieur avant de partir.

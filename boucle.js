@@ -50,7 +50,7 @@ function montee(pts) {
   }
   return up;
 }
-// Douglas-Peucker : garde la forme à tol mètres près
+// Douglas-Peucker : garde la forme à tol mètres près, et le relief à la moitié de tol
 function alleger(pts, tol) {
   const xy = pts.map(plan(pts)), garde = new Uint8Array(pts.length), pile = [[0, pts.length - 1]];
   garde[0] = garde[pts.length - 1] = 1;
@@ -59,7 +59,8 @@ function alleger(pts, tol) {
     let max = 0, im = -1;
     for (let i = a + 1; i < b; i++) {
       const px = xy[i][0] - xy[a][0], py = xy[i][1] - xy[a][1], t = l2 ? Math.max(0, Math.min(1, (px * dx + py * dy) / l2)) : 0;
-      const d = Math.hypot(px - t * dx, py - t * dy);
+      const ici = pts[i][2], att = pts[a][2] + (pts[b][2] - pts[a][2]) * t;
+      const d = Math.max(Math.hypot(px - t * dx, py - t * dy), ici != null && isFinite(att) ? Math.abs(ici - att) * 2 : 0);
       if (d > max) { max = d; im = i; }
     }
     if (max > tol) { garde[im] = 1; pile.push([a, im], [im, b]); }

@@ -201,7 +201,7 @@ class VueSuivi extends WatchUi.View {
                 var ai = Activity.getActivityInfo();
                 info = info + "   " + fmtDuree(ai != null ? ai.timerTime : null);
             }
-            dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_BLACK);
+            dc.setColor(couleurAllure(s), Graphics.COLOR_BLACK);
             dc.drawText(cx, yb, Graphics.FONT_SMALL, info, Graphics.TEXT_JUSTIFY_CENTER);
         }
         if (s.fond.etat.length() > 0) {
@@ -332,7 +332,7 @@ class VueSuivi extends WatchUi.View {
         var fB = _polices[1];
         var fC = _polices[2];
         var y = (h - _polices[3]) / 2 + 6;
-        y = grandChiffre(dc, cx, y, s.enAllure() ? "ALLURE" : "VITESSE", valeur, unite, fA);
+        y = grandChiffre(dc, cx, y, titreAllure(s), valeur, unite, fA, couleurAllure(s));
         dc.setColor(0x333333, Graphics.COLOR_TRANSPARENT);
         dc.setPenWidth(2);
         dc.drawLine(50, y - 2, w - 50, y - 2);
@@ -356,20 +356,45 @@ class VueSuivi extends WatchUi.View {
                 du = "km";
             }
         }
-        y = grandChiffre(dc, cx, y, "RESTANT", dv, du, fB);
+        y = grandChiffre(dc, cx, y, "RESTANT", dv, du, fB, Graphics.COLOR_WHITE);
         dc.setColor(0x333333, Graphics.COLOR_TRANSPARENT);
         dc.drawLine(50, y - 2, w - 50, y - 2);
 
         // Chrono
         var chrono = (ai != null && s.session != null) ? fmtDuree(ai.timerTime) : "0:00";
-        grandChiffre(dc, cx, y, "CHRONO", chrono, "", fC);
+        grandChiffre(dc, cx, y, "CHRONO", chrono, "", fC, Graphics.COLOR_WHITE);
+    }
+
+    // Allure visée : vert = dedans, orange = trop vite, blanc = plus tranquille (ou pas d'allure visée)
+    hidden function couleurAllure(s) {
+        var e = s.etatAllure();
+        if (e == null || e > 0) {
+            return Graphics.COLOR_WHITE;
+        }
+        return e < 0 ? COULEUR_ALERTE : COULEUR_DEPART;
+    }
+
+    hidden function titreAllure(s) {
+        if (!s.enAllure()) {
+            return "VITESSE";
+        }
+        if (!s.viseAllure()) {
+            return "ALLURE";
+        }
+        if (s.coteRaide()) {
+            return "CÔTE : MARCHE";
+        }
+        var c = ((s.cible + 2.5) / 5).toNumber() * 5;   // arrondie à 5 secondes
+        var visee = (c / 60).toString() + ":" + (c % 60).format("%02d");
+        // titre court : l'écran est rond et étroit à cette hauteur
+        return (s.etatAllure() == -1 ? "RALENTIS " : "VISE ") + visee;
     }
 
     // Petit titre, grand nombre et son unité à droite
-    hidden function grandChiffre(dc, cx, y, titre, valeur, unite, police) {
+    hidden function grandChiffre(dc, cx, y, titre, valeur, unite, police, couleur) {
         dc.setColor(Graphics.COLOR_LT_GRAY, Graphics.COLOR_TRANSPARENT);
         dc.drawText(cx, y, Graphics.FONT_XTINY, titre, Graphics.TEXT_JUSTIFY_CENTER);
-        dc.setColor(Graphics.COLOR_WHITE, Graphics.COLOR_TRANSPARENT);
+        dc.setColor(couleur, Graphics.COLOR_TRANSPARENT);
         var yv = y + dc.getFontHeight(Graphics.FONT_XTINY) - 4;
         dc.drawText(cx, yv, police, valeur, Graphics.TEXT_JUSTIFY_CENTER);
         if (unite.length() > 0) {

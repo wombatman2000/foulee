@@ -26,6 +26,7 @@ class Parcours {
     var px;
     var py;
     var pd;               // distance cumulée depuis le départ
+    var pe = null;        // altitude de chaque point en mètres (null si le GPX n'en a pas)
     var nb = 0;
     var total = 0.0;
     var lat0 = 0.0d;
@@ -53,6 +54,8 @@ class Parcours {
     hidden var _timer = null;
     hidden var _nx = null;
     hidden var _ny = null;
+    hidden var _ne = null;    // altitudes, null tant qu'elles ne sont pas lues
+    hidden var _ae = null;
     hidden var _nlat0 = 0.0d;
     hidden var _nlon0 = 0.0d;
     hidden var _ncos = 1.0d;
@@ -219,6 +222,8 @@ class Parcours {
         _pos = 0;
         _nx = [];
         _ny = [];
+        _ne = [];
+        _ae = null;
         _pas = 8.0;
         _enAttente = false;
         _typePt = 0;
@@ -268,6 +273,14 @@ class Parcours {
                 _attCode = 0;
             } else if (b == 62) {
                 _st = 0;
+                if (_nomLong == 3 && _nom[0] == 101 && _nom[1] == 108 && _nom[2] == 101) {
+                    // <ele> : altitude du point qu'on vient de lire
+                    _st = 7;
+                    _num = 0.0d;
+                    _div = 1.0d;
+                    _neg = false;
+                    _frac = false;
+                }
             } else {
                 if (_nomLong < 5) {
                     _nom[_nomLong] = b;
@@ -345,6 +358,24 @@ class Parcours {
                 _st = 2;
                 _debutAtt = false;
             }
+        } else if (_st == 7) {
+            // altitude, jusqu'à la balise suivante
+            if (b == 60) {
+                noterAltitude((_neg ? -_num : _num) / _div);
+                _st = 1;
+                _nomLong = 0;
+                _lat = null;
+                _lon = null;
+            } else if (b >= 48 && b <= 57) {
+                _num = _num * 10.0d + (b - 48);
+                if (_frac) {
+                    _div = _div * 10.0d;
+                }
+            } else if (b == 45) {
+                _neg = true;
+            } else if (b == 46) {
+                _frac = true;
+            }
         } else {
             // autre balise : on attend sa fin
             if (b == 62) {
@@ -373,6 +404,14 @@ class Parcours {
         return t == _typePt;
     }
 
+    hidden function noterAltitude(v) {
+        if (_enAttente) {
+            _ae = v.toFloat();
+        } else if (_ne.size() > 0) {
+            _ne[_ne.size() - 1] = v.toFloat();
+        }
+    }
+
     hidden function ajouterPoint(latDeg, lonDeg) {
         var la = latDeg * DEG_RAD;
         var lo = lonDeg * DEG_RAD;
@@ -382,6 +421,7 @@ class Parcours {
             _ncos = Math.cos(la);
             _nx.add(0.0);
             _ny.add(0.0);
+            _ne.add(null);
             return;
         }
         var x = ((lo - _nlon0) * _ncos * RAYON_TERRE).toFloat();
@@ -394,10 +434,12 @@ class Parcours {
             _enAttente = true;
             _ax = x;
             _ay = y;
+            _ae = null;
             return;
         }
         _nx.add(x);
         _ny.add(y);
+        _ne.add(null);
         _enAttente = false;
         if (_nx.size() >= MAX_POINTS) {
             decimer();
@@ -409,16 +451,20 @@ class Parcours {
         var n = _nx.size();
         var x = [];
         var y = [];
+        var z = [];
         for (var i = 0; i < n; i += 2) {
             x.add(_nx[i]);
             y.add(_ny[i]);
+            z.add(_ne[i]);
         }
         if ((n - 1) % 2 != 0) {
             x.add(_nx[n - 1]);
             y.add(_ny[n - 1]);
+            z.add(_ne[n - 1]);
         }
         _nx = x;
         _ny = y;
+        _ne = z;
         _pas = _pas * 2;
     }
 
@@ -430,25 +476,35 @@ class Parcours {
         if (_enAttente) {
             _nx.add(_ax);
             _ny.add(_ay);
+            _ne.add(_ae);
             _enAttente = false;
         }
         if (_nx.size() < 2) {
             _nx = null;
             _ny = null;
+            _ne = null;
             erreur("Aucun point trouvé\ndans le fichier GPX.");
             return;
         }
-        installer(_nx, _ny, _nlat0, _nlon0);
+        installer(_nx, _ny, _nlat0, _nlon0, _ne);
         _nx = null;
         _ny = null;
+        _ne = null;
         url = _urlEnCours;
         etat = "";
         sauvegarder();
         _suivi.nouveauParcours();
     }
 
-    hidden function installer(x, y, la0, lo0) {
+    hidden function installer(x, y, la0, lo0, z) {
         var n = x.size();
+        // altitudes : utiles seulement si tous les points en ont une
+        pe = (z != null && z.size() == n) ? z : null;
+        for (var a = 0; pe != null && a < n; a++) {
+            if (z[a] == null) {
+                pe = null;
+            }
+        }
         var d = new [n];
         var t = 0.0;
         var minX = x[0];
@@ -515,6 +571,7 @@ class Parcours {
                 for (var a = 0; a * TAILLE_BLOC < ancien["n"]; a++) {
                     Application.Storage.deleteValue("x" + a);
                     Application.Storage.deleteValue("y" + a);
+                    Application.Storage.deleteValue("e" + a);
                 }
             }
             var k = 0;
@@ -525,6 +582,9 @@ class Parcours {
                 }
                 Application.Storage.setValue("x" + k, px.slice(i, f));
                 Application.Storage.setValue("y" + k, py.slice(i, f));
+                if (pe != null) {
+                    Application.Storage.setValue("e" + k, pe.slice(i, f));
+                }
                 k++;
             }
             Application.Storage.setValue("meta", {"url" => url, "n" => nb, "lat0" => lat0, "lon0" => lon0});
@@ -545,6 +605,7 @@ class Parcours {
             var n = meta["n"];
             var x = [];
             var y = [];
+            var z = [];
             var k = 0;
             while (x.size() < n) {
                 var bx = Application.Storage.getValue("x" + k);
@@ -554,12 +615,16 @@ class Parcours {
                 }
                 x.addAll(bx);
                 y.addAll(by);
+                var bz = Application.Storage.getValue("e" + k);
+                if (bz != null) {
+                    z.addAll(bz);
+                }
                 k++;
             }
             if (x.size() < 2) {
                 return;
             }
-            installer(x, y, meta["lat0"], meta["lon0"]);
+            installer(x, y, meta["lat0"], meta["lon0"], z);
             url = u;
             etat = "";
             _suivi.nouveauParcours();
@@ -641,6 +706,26 @@ class Parcours {
         }
         var dFinal = distSeg(iMin, x, y);
         return [iMin, _t, Math.sqrt(dFinal), _qx, _qy];
+    }
+
+    // Altitude du parcours à s mètres du départ ; i = segment proche, pour chercher vite
+    hidden function altitudeA(s, i) {
+        while (i > 0 && pd[i] > s) { i--; }
+        while (i < nb - 2 && pd[i + 1] < s) { i++; }
+        var l = pd[i + 1] - pd[i];
+        return pe[i] + (l > 0 ? (s - pd[i]) / l : 0.0) * (pe[i + 1] - pe[i]);
+    }
+
+    // Pente du parcours autour de s, un peu en avance sur le coureur (0.05 = 5 %)
+    function pente(s, i) {
+        if (pe == null || i < 0) {
+            return 0.0;
+        }
+        var a = s - 30.0;
+        var b = s + 90.0;
+        if (a < 0) { a = 0.0; }
+        if (b > total) { b = total; }
+        return b - a < 40.0 ? 0.0 : (altitudeA(b, i) - altitudeA(a, i)) / (b - a);
     }
 
     // Angle entre notre cap et le sens du tracé, de 0 (même sens) à pi (sens opposé)

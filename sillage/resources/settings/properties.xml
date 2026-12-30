@@ -7,4 +7,6 @@
     <property id="alertes" type="boolean">true</property>
     <property id="fondCarte" type="boolean">true</property>
     <property id="satellites" type="number">0</property>
+    <!-- Allure visee en secondes par km (0 = aucune), a changer depuis le menu de la montre -->
+    <property id="allureVisee" type="number">465</property>
 </properties>

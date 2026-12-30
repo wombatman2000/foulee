@@ -104,11 +104,50 @@ function ouvrirMenuPrincipal() {
     var o = s.rOrientation;
     var m = new WatchUi.Menu2({:title => "Sillage"});
     m.addItem(new WatchUi.MenuItem("Recharger le parcours", "Depuis Internet", :recharger, null));
+    m.addItem(new WatchUi.MenuItem("Allure visée", texteAllureVisee(s.rAllure), :allure, null));
     m.addItem(new WatchUi.MenuItem("Orientation", o == 1 ? "Sens de marche en haut" : "Nord en haut", :orientation, null));
     m.addItem(new WatchUi.MenuItem("Me relocaliser", "Sur tout le parcours", :relocaliser, null));
     var fc = s.rFond;
     m.addItem(new WatchUi.MenuItem("Chemins autour", fc ? "Affichés" : "Masqués", :fondCarte, null));
     WatchUi.pushView(m, new DelegueMenuPrincipal(), WatchUi.SLIDE_UP);
+}
+
+function texteAllureVisee(a) {
+    return a > 0 ? (a / 60).toString() + ":" + (a % 60).format("%02d") + " /km" : "Aucune";
+}
+
+// Choix de l'allure visée : aucune, puis de 9:00 à 4:30 par quarts de minute
+function ouvrirMenuAllure() {
+    var actuelle = getApp().suivi.rAllure;
+    var m = new WatchUi.Menu2({:title => "Allure visée"});
+    m.addItem(new WatchUi.MenuItem("Aucune", null, 0, null));
+    var rang = 0;
+    var i = 1;
+    for (var a = 540; a >= 270; a -= 15) {
+        m.addItem(new WatchUi.MenuItem(texteAllureVisee(a), null, a, null));
+        if (a == actuelle) {
+            rang = i;
+        }
+        i++;
+    }
+    if (m has :setFocus) {
+        m.setFocus(rang);
+    }
+    WatchUi.pushView(m, new DelegueMenuAllure(), WatchUi.SLIDE_UP);
+}
+
+class DelegueMenuAllure extends WatchUi.Menu2InputDelegate {
+    function initialize() {
+        Menu2InputDelegate.initialize();
+    }
+
+    function onSelect(item) {
+        var s = getApp().suivi;
+        Application.Properties.setValue("allureVisee", item.getId());
+        s.chargerReglages();
+        WatchUi.popView(WatchUi.SLIDE_DOWN);
+        s.afficherMessage("Allure visée\n" + texteAllureVisee(s.rAllure));
+    }
 }
 
 class DelegueMenuPause extends WatchUi.Menu2InputDelegate {
@@ -157,6 +196,8 @@ class DelegueMenuPrincipal extends WatchUi.Menu2InputDelegate {
             s.afficherMessage("Téléchargement\ndu parcours...");
             s.parcours.demarrer();
             s.fond.recharger();
+        } else if (id == :allure) {
+            ouvrirMenuAllure();
         } else if (id == :orientation) {
             Application.Properties.setValue("orientation", s.rOrientation == 1 ? 0 : 1);
             s.chargerReglages();
